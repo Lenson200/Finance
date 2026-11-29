@@ -1,5 +1,6 @@
 import secrets
 import mimetypes
+import logging
 
 import pyotp
 from django.conf import settings
@@ -32,6 +33,7 @@ from apps.users.models import (
     User,
 )
 from apps.users.security import (
+    MfaEncryptionError,
     clear_mfa_failures,
     create_recovery_codes,
     decrypt_totp_secret,
@@ -48,6 +50,19 @@ from apps.users.security import (
 TRUSTED_DEVICE_COOKIE = "knowcents_trusted_device"
 TRUSTED_DEVICE_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
 MFA_SETUP_SESSION_KEY = "mfa_setup_secret"
+logger = logging.getLogger(__name__)
+
+
+def _verify_mfa_factor(user, form):
+    try:
+        return verify_mfa_factor(user, form.cleaned_data["code"])
+    except MfaEncryptionError as error:
+        logger.error("Authenticator verification failed: %s", error)
+        form.add_error(
+            None,
+            "Authenticator verification is unavailable. Use a recovery code or contact support.",
+        )
+        return None
 
 
 @login_required
@@ -139,7 +154,8 @@ def verify_mfa_login(request):
                 "Too many verification attempts. Try again in 15 minutes.",
             )
         elif form.is_valid():
-            if verify_mfa_factor(user, form.cleaned_data["code"]):
+            verified = _verify_mfa_factor(user, form)
+            if verified:
                 clear_mfa_failures(user, request)
                 target = request.session.pop(
                     "mfa_pending_next",
@@ -175,8 +191,9 @@ def verify_mfa_login(request):
                         path="/",
                     )
                 return response
-            record_mfa_failure(user, request)
-            form.add_error("code", "Enter a valid, unused authenticator or recovery code.")
+            if verified is False:
+                record_mfa_failure(user, request)
+                form.add_error("code", "Enter a valid, unused authenticator or recovery code.")
 
     return render(request, "users/mfa_verify.html", {"form": form})
 
@@ -245,26 +262,28 @@ def security_settings(request):
             if form.is_valid():
                 if not user.check_password(form.cleaned_data["password"]):
                     form.add_error("password", "Enter your current password.")
-                elif not verify_mfa_factor(user, form.cleaned_data["code"]):
-                    form.add_error("code", "Enter a valid authenticator or recovery code.")
                 else:
-                    with transaction.atomic():
-                        user.mfa_enabled = False
-                        user.totp_secret_encrypted = ""
-                        user.totp_last_counter = None
-                        user.save(
-                            update_fields=(
-                                "mfa_enabled",
-                                "totp_secret_encrypted",
-                                "totp_last_counter",
+                    verified = _verify_mfa_factor(user, form)
+                    if verified is False:
+                        form.add_error("code", "Enter a valid authenticator or recovery code.")
+                    elif verified:
+                        with transaction.atomic():
+                            user.mfa_enabled = False
+                            user.totp_secret_encrypted = ""
+                            user.totp_last_counter = None
+                            user.save(
+                                update_fields=(
+                                    "mfa_enabled",
+                                    "totp_secret_encrypted",
+                                    "totp_last_counter",
+                                )
                             )
-                        )
-                        TrustedDevice.objects.filter(user=user).delete()
-                        RecoveryCode.objects.filter(user=user).delete()
-                    response = redirect("users:security_settings")
-                    response.delete_cookie(TRUSTED_DEVICE_COOKIE, path="/")
-                    messages.success(request, "Two-step authentication was disabled.")
-                    return response
+                            TrustedDevice.objects.filter(user=user).delete()
+                            RecoveryCode.objects.filter(user=user).delete()
+                        response = redirect("users:security_settings")
+                        response.delete_cookie(TRUSTED_DEVICE_COOKIE, path="/")
+                        messages.success(request, "Two-step authentication was disabled.")
+                        return response
         elif action == "cancel_setup":
             request.session.pop(MFA_SETUP_SESSION_KEY, None)
             return redirect("users:security_settings")

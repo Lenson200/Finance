@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#061329">
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
   <title>{% block title %}Knowcents{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
-  <script src="{% static 'js/main.js' %}" defer></script>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=14">
+  <script src="{% static 'js/main.js' %}?v=13" defer></script>
 </head>
 <body{% if user.is_authenticated %} data-timezone-sync-url="{% url 'dashboard:sync_timezone' %}"{% endif %}>
   {% if user.is_authenticated %}<form id="timezone-sync-token" hidden>{% csrf_token %}</form>{% endif %}
@@ -22,7 +22,7 @@
       <a class="sidebar-profile" href="{% url 'users:profile' %}">
         <span class="sidebar-avatar-wrap">
           {% if user.profile_image %}
-            <img class="sidebar-avatar" src="{% url 'users:profile_image' %}" alt="">
+            <img class="sidebar-avatar" src="{% url 'users:profile_image' %}" width="44" height="44" alt="">
           {% else %}
             <span class="sidebar-avatar sidebar-avatar-placeholder">{{ user.first_name|default:user.email|slice:":1"|upper }}</span>
           {% endif %}
@@ -69,9 +69,14 @@
         <a class="nav-link {% if active_nav == 'reports' %}active{% endif %}" href="{% url 'dashboard:reports' %}"{% if active_nav == 'reports' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">◉</span><span>Reports</span></a>
         <a class="nav-link {% if active_nav == 'bills' %}active{% endif %}" href="{% url 'dashboard:bills_payments' %}"{% if active_nav == 'bills' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▤</span><span>Bills &amp; payments</span></a>
         <a class="nav-link {% if active_nav == 'goals' %}active{% endif %}" href="{% url 'dashboard:goals' %}"{% if active_nav == 'goals' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">◎</span><span>Goals</span></a>
+        <a class="nav-link {% if active_nav == 'ai' %}active{% endif %}" href="{% url 'ai_api:assistant' %}"{% if active_nav == 'ai' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">✦</span><span>Knowcents AI</span></a>
         <a class="nav-link {% if active_nav == 'more' %}active{% endif %}" href="{% url 'dashboard:more' %}"{% if active_nav == 'more' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⋯</span><span>More</span></a>
         <a class="nav-link {% if active_nav == 'settings' %}active{% endif %}" href="{% url 'dashboard:settings' %}"{% if active_nav == 'settings' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⚙</span><span>Settings</span></a>
       </nav>
+      {% if membership.role == "owner" and membership.workspace.workspace_type == "shared" %}
+      <a class="workspace-create-link" href="{% url 'workspaces:share' membership.workspace_id %}"><span aria-hidden="true">＋</span> Share workspace</a>
+      {% endif %}
+      <a class="workspace-create-link" href="{% url 'workspaces:invitations' %}">Workspace invitations{% if pending_workspace_invitation_count %} ({{ pending_workspace_invitation_count }}){% endif %}</a>
       <a class="workspace-create-link" href="{% url 'workspaces:create' %}"><span aria-hidden="true">＋</span> New shared workspace</a>
       <div class="sidebar-bottom">
         <form method="post" action="{% url 'logout' %}">

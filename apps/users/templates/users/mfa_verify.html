@@ -12,8 +12,12 @@
     {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form %}
-      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {{ field }}
+      {% if field.name == "trust_device" %}
+        <label class="form-check" for="{{ field.id_for_label }}">{{ field }} <span>{{ field.label }}</span></label>
+      {% else %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+      {% endif %}
       {{ field.errors }}
     {% endfor %}
     <button class="button button-primary" type="submit">Continue</button>

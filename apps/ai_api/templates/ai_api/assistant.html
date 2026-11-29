@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Knowcents AI · Knowcents{% endblock %}
+{% block page_heading %}Knowcents AI{% endblock %}
+{% block content %}
+<section class="ai-hero">
+  <div>
+    <span class="eyebrow">LEARN · PLAN · GROW</span>
+    <h2>Make sense of your money.</h2>
+    <p>Ask a question, explore your spending, or estimate a savings plan with your financial assistant.</p>
+    <a class="button button-secondary" href="{% url 'ai_api:settings' %}">Privacy &amp; AI settings</a>
+  </div>
+  <span class="ai-hero-icon" aria-hidden="true">✦</span>
+</section>
+<div class="ai-grid">
+  <section class="panel ai-chat">
+    <div class="panel-heading"><div><span class="eyebrow">YOUR ASSISTANT</span><h3>What would you like to explore?</h3></div></div>
+    {% if error %}<p class="form-errors" role="alert">{{ error }}</p>{% endif %}
+    {% if result %}
+      <div class="ai-answer"><strong>Knowcents AI</strong><p>{{ result }}</p></div>
+    {% endif %}
+    <form method="post" class="form-stack">
+      {% csrf_token %}
+      <label for="openai-api-key">Your OpenAI API key</label>
+      <input id="openai-api-key" name="openai_api_key" type="password" maxlength="512" autocomplete="off" required>
+      <span class="field-help">Enter your key for each request. Knowcents does not save it. Your OpenAI account may be charged.</span>
+      <label for="ai-question">Your question</label>
+      <textarea id="ai-question" name="question" rows="4" maxlength="2000" required placeholder="For example: How could I plan for a savings goal?">{{ question }}</textarea>
+      <span class="field-help">Your question is sent to OpenAI. Do not include passwords, API keys, or information you do not want to share.</span>
+      <button class="button button-primary" type="submit">Ask Knowcents AI</button>
+    </form>
+    <p class="field-help">Educational information only, not professional financial, tax, or legal advice. Check important calculations and decisions.</p>
+  </section>
+  <aside class="ai-side">
+    <section class="panel ai-side-card">
+      <span class="eyebrow">PRIVACY FIRST</span>
+      <h3>Your financial data</h3>
+      <p>{% if preference.financial_data_enabled %}Access is on for accounts you can view in the selected workspace.{% else %}Access is off. Your account data is not provided to the assistant unless you enable it.{% endif %}</p>
+      <a href="{% url 'ai_api:settings' %}">Manage access →</a>
+    </section>
+    <section class="panel ai-side-card">
+      <span class="eyebrow">DAILY USAGE</span>
+      <h3>{{ used_tokens }} / {{ daily_limit }} tokens</h3>
+      <p>Resets at midnight UTC. Input and output tokens count toward this allowance.</p>
+    </section>
+    <section class="panel ai-side-card">
+      <span class="eyebrow">CAPABILITIES</span>
+      <p>Balances, transaction summaries, spending, loan estimates, savings plans and financial education.</p>
+      <p>Live prices, news and portfolio analysis are unavailable until data providers are configured.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

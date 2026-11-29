@@ -242,9 +242,9 @@ class DashboardPageTests(TestCase):
         response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, '<script src="/static/js/main.js" defer></script>')
+        self.assertContains(response, '<script src="/static/js/main.js?v=13" defer></script>')
         self.assertNotContains(response, "<script>\n")
-        self.assertEqual(response.content.count(b'class="nav-link '), 9)
+        self.assertEqual(response.content.count(b'class="nav-link '), 10)
         self.assertContains(response, 'class="nav-symbol" aria-hidden="true"')
         self.assertContains(response, 'aria-current="page"')
         for destination in (
@@ -596,7 +596,7 @@ class DashboardPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Service-Worker-Allowed"], "/")
         self.assertContains(response, "knowcents-transactions")
-        self.assertContains(response, "knowcents-shell-v8")
+        self.assertContains(response, "knowcents-shell-v14")
 
     def test_quick_expense_posts_to_the_ledger(self):
         account = Account.objects.create(

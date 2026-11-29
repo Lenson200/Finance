@@ -7,7 +7,7 @@
     <div class="profile-identity">
       <span class="profile-avatar-wrap">
         {% if user.profile_image %}
-          <img class="profile-avatar" src="{% url 'users:profile_image' %}" alt="Profile photo for {{ user.get_full_name|default:user.email }}">
+          <img class="profile-avatar" src="{% url 'users:profile_image' %}" width="64" height="64" alt="Profile photo for {{ user.get_full_name|default:user.email }}">
         {% else %}
           <span class="profile-avatar profile-avatar-placeholder" aria-hidden="true">{{ user.first_name|default:user.email|slice:":1"|upper }}</span>
         {% endif %}

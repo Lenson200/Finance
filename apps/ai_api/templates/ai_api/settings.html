@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}AI settings · Knowcents{% endblock %}
+{% block page_heading %}AI settings{% endblock %}
+{% block content %}
+<section class="page-intro"><div><h2>AI privacy &amp; access</h2><p class="muted">Control what Knowcents AI can access and manage your API token.</p></div></section>
+<nav class="settings-tabs" aria-label="Settings sections">
+  <a class="settings-tab" href="{% url 'users:profile' %}">Profile</a>
+  {% if membership and membership.role == "owner" %}<a class="settings-tab" href="{% url 'dashboard:settings' %}">Workspace</a>{% endif %}
+  {% if membership %}<a class="settings-tab" href="{% url 'dashboard:settings_accounts' %}">Account management</a><a class="settings-tab" href="{% url 'dashboard:settings_notifications' %}">Notifications</a>{% endif %}
+  <a class="settings-tab" href="{% url 'users:security_settings' %}">Security</a>
+  <a class="settings-tab active" href="{% url 'ai_api:settings' %}">AI settings</a>
+</nav>
+<section class="panel entry-panel">
+  <h3>Financial data access</h3>
+  <p class="muted">Your questions are sent to OpenAI. If enabled, the assistant may also send balances, transaction amounts, dates and categories for accounts you can view in the selected workspace. Account names, descriptions and profile details are not included by the financial tools.</p>
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="preferences">
+    <label class="form-check" for="financial-data"><input id="financial-data" type="checkbox" name="financial_data"{% if preference.financial_data_enabled %} checked{% endif %}><span>Allow permitted financial data to be sent to OpenAI</span></label>
+    <button class="button button-primary" type="submit">Save privacy settings</button>
+  </form>
+</section>
+<section class="panel entry-panel">
+  <h3>Daily allowance</h3>
+  <p class="muted">{{ used_tokens }} of {{ daily_limit }} tokens used. The allowance resets at midnight UTC. Failed or interrupted provider requests may retain their reserved tokens. OpenAI billing is separate.</p>
+  <p class="field-help">Usage warnings use your System and synchronization notification preference.</p>
+</section>
+<section class="panel entry-panel">
+  <h3>AI API token</h3>
+  <p class="muted">This Knowcents token grants access to your AI API and uses your allowance and privacy settings. It is not your OpenAI API key. Keep it secret; creating a new one revokes the previous token.</p>
+  {% if new_token %}
+    <p><strong>Copy this token now. It will not be shown again.</strong></p>
+    <code class="ai-token">{{ new_token }}</code>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <button class="button button-primary" type="submit" name="action" value="generate-token">{% if has_token %}Replace token{% else %}Create token{% endif %}</button>
+    {% if has_token %}<button class="button button-secondary" type="submit" name="action" value="revoke-token">Revoke token</button>{% endif %}
+  </form>
+</section>
+{% endblock %}

@@ -5,6 +5,13 @@ from django import forms
 from apps.workspaces.models import Currency, Workspace
 
 
+class InvitationEmailForm(forms.Form):
+    email = forms.EmailField(
+        label="Knowcents account email",
+        widget=forms.EmailInput(attrs={"autocomplete": "off", "placeholder": "name@example.com"}),
+    )
+
+
 class SharedWorkspaceForm(forms.ModelForm):
     base_currency = forms.ChoiceField()
 

@@ -262,6 +262,86 @@ class AuthenticationPageTests(TestCase):
         self.assertTrue(verify_mfa_factor(user, recovery_code))
         self.assertFalse(verify_mfa_factor(user, recovery_code))
 
+    @override_settings(MFA_ENCRYPTION_KEY="")
+    def test_recovery_code_works_when_authenticator_key_changes(self):
+        user = User.objects.create_user(
+            email="recovery-key-change@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        recovery_code = create_recovery_codes(user)[0]
+
+        with override_settings(SECRET_KEY="different-key", MFA_ENCRYPTION_KEY=""):
+            self.client.post(
+                "/login/",
+                {"username": user.email, "password": "Strong-password-493!"},
+            )
+            response = self.client.post("/mfa/verify/", {"code": recovery_code})
+            self.assertRedirects(response, "/")
+            self.assertFalse(verify_mfa_factor(user, recovery_code))
+
+    @override_settings(MFA_ENCRYPTION_KEY="")
+    def test_invalid_authenticator_key_reports_error_without_signing_in(self):
+        user = User.objects.create_user(
+            email="broken-key@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        with override_settings(SECRET_KEY="different-key", MFA_ENCRYPTION_KEY=""):
+            self.client.post(
+                "/login/",
+                {"username": user.email, "password": "Strong-password-493!"},
+            )
+            with self.assertLogs("apps.users.auth_views", level="ERROR"):
+                response = self.client.post("/mfa/verify/", {"code": "123456"})
+            self.assertContains(response, "Authenticator verification is unavailable")
+            self.assertNotIn("_auth_user_id", self.client.session)
+
+    @override_settings(MFA_ENCRYPTION_KEY="")
+    def test_recovery_code_can_disable_mfa_when_key_changes(self):
+        user = User.objects.create_user(
+            email="disable-key-change@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        recovery_code = create_recovery_codes(user)[0]
+        with override_settings(SECRET_KEY="different-key", MFA_ENCRYPTION_KEY=""):
+            self.client.force_login(user)
+            response = self.client.post(
+                "/settings/security/",
+                {
+                    "action": "disable",
+                    "password": "Strong-password-493!",
+                    "code": recovery_code,
+                },
+            )
+            self.assertRedirects(response, "/settings/security/")
+        user.refresh_from_db()
+        self.assertFalse(user.mfa_enabled)
+
+    @override_settings(MFA_ENCRYPTION_KEY="")
+    def test_invalid_recovery_code_is_rejected_when_key_changes(self):
+        user = User.objects.create_user(
+            email="invalid-recovery@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        with override_settings(SECRET_KEY="different-key"):
+            self.client.post(
+                "/login/",
+                {"username": user.email, "password": "Strong-password-493!"},
+            )
+            response = self.client.post(
+                "/mfa/verify/", {"code": "0000000000-0000000000"}
+            )
+            self.assertContains(response, "Enter a valid, unused authenticator or recovery code.")
+            self.assertNotIn("_auth_user_id", self.client.session)
+            self.assertEqual(user.mfa_verification_attempts.get().attempts, 1)
+
     def test_authenticator_code_cannot_be_replayed(self):
         secret = pyotp.random_base32()
         user = User.objects.create_user(

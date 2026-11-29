@@ -118,3 +118,31 @@ class Membership(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.workspace} ({self.role})"
+
+
+class WorkspaceInvitation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="invitations"
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="workspace_invitations"
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_workspace_invitations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("workspace", "recipient"), name="workspaces_unique_invitation"
+            ),
+        ]
+
+
+class WorkspaceInvitationRateLimit(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    window_started_at = models.DateTimeField()
+    attempts = models.PositiveIntegerField(default=0)

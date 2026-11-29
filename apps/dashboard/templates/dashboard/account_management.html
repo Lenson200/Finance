@@ -42,8 +42,12 @@
       <input type="hidden" name="action" value="share">
       {{ access_form.non_field_errors }}
       {% for field in access_form %}
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
+        {% if field.name == "can_write" %}
+          <label class="form-check" for="{{ field.id_for_label }}">{{ field }} <span>{{ field.label }}</span></label>
+        {% else %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+        {% endif %}
         {{ field.errors }}
       {% endfor %}
       <button class="button button-primary" type="submit">Save account access</button>

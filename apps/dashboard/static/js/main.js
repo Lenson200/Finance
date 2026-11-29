@@ -1,4 +1,26 @@
 (() => {
+  document.querySelectorAll('input[type="password"]').forEach((input) => {
+    const wrapper = document.createElement("span");
+    wrapper.className = "password-field";
+    input.before(wrapper);
+    wrapper.append(input);
+    const button = document.createElement("button");
+    const fieldName = input.labels?.[0]?.textContent.trim() || "password";
+    button.type = "button";
+    button.className = "password-toggle";
+    button.setAttribute("aria-label", `Show ${fieldName}`);
+    button.setAttribute("aria-pressed", "false");
+    if (input.id) button.setAttribute("aria-controls", input.id);
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    button.addEventListener("click", () => {
+      const showing = input.type === "password";
+      input.type = showing ? "text" : "password";
+      button.setAttribute("aria-pressed", String(showing));
+      button.setAttribute("aria-label", `${showing ? "Hide" : "Show"} ${fieldName}`);
+    });
+    wrapper.append(button);
+  });
+
   const OFFLINE_DB = "pocketfinance-offline";
   const OFFLINE_DB_VERSION = 1;
   const openOfflineDatabase = () => new Promise((resolve, reject) => {

@@ -78,6 +78,7 @@ urlpatterns = [
     ),
     path("register/", register, name="register"),
     path("workspaces/", include("apps.workspaces.web_urls")),
+    path("ai/", include("apps.ai_api.urls")),
     path("api/workspaces/", include("apps.workspaces.urls")),
     path("api/workspaces/<uuid:workspace_id>/accounts/", include("apps.accounts.urls")),
     path("api/workspaces/<uuid:workspace_id>/transactions/", include("apps.transactions.urls")),

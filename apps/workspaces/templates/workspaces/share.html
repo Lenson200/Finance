@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Share workspace · Knowcents{% endblock %}
+{% block page_heading %}Share workspace{% endblock %}
+{% block content %}
+<section class="page-intro">
+  <div>
+    <h2>Share {{ workspace.name }}</h2>
+    <p class="muted">Invite someone using the exact email address of their Knowcents account. They must accept within 7 days.</p>
+  </div>
+</section>
+<section class="panel entry-panel">
+  <h3>Invite a member</h3>
+  <p class="muted">Members can see shared workspace information, but cannot see existing financial accounts unless access is granted separately. Workspace owners can access accounts created in this workspace. Personal profiles and photos are not shared by this invitation.</p>
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+    {{ form.email }}
+    {{ form.email.errors }}
+    <button class="button button-primary" type="submit" name="action" value="invite">Send invitation</button>
+    <button class="button button-secondary" type="submit" name="action" value="cancel">Cancel invitation for this email</button>
+  </form>
+  <p class="field-help">For privacy, we do not confirm whether an email belongs to an account. Invitations appear in the recipient's Workspace invitations page.</p>
+</section>
+<section class="panel entry-panel">
+  <h3>Members</h3>
+  {% for member in members %}
+    <div class="workspace-member">
+      <span>{{ member.user.email }} · {{ member.get_role_display }}</span>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="remove-member">
+        <input type="hidden" name="membership_id" value="{{ member.pk }}">
+        <button class="button button-secondary" type="submit">Remove member</button>
+      </form>
+    </div>
+  {% empty %}
+    <p class="muted">No other members yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

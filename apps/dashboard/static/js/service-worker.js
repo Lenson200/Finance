@@ -1,10 +1,10 @@
-const CACHE_NAME = "knowcents-shell-v8";
+const CACHE_NAME = "knowcents-shell-v14";
 const PAGE_CACHE = "knowcents-entry-v1";
 const DB_NAME = "pocketfinance-offline";
 const DB_VERSION = 1;
 const STATIC_ASSETS = [
-  "/static/css/app.css",
-  "/static/js/main.js",
+  "/static/css/app.css?v=14",
+  "/static/js/main.js?v=13",
   "/static/offline.html",
   "/static/manifest.webmanifest",
   "/static/icons/knowcents.svg",

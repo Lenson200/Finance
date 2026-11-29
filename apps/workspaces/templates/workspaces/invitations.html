@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Workspace invitations · Knowcents{% endblock %}
+{% block page_heading %}Workspace invitations{% endblock %}
+{% block content %}
+<section class="page-intro"><div><h2>Workspace invitations</h2><p class="muted">Choose whether to join a shared workspace.</p></div></section>
+{% for invitation in invitations %}
+  <section class="panel entry-panel">
+    <h3>{{ invitation.workspace.name }}</h3>
+    <p class="muted">Joining shares workspace information. Existing financial accounts require separate access. Workspace owners can access accounts created in their workspace. Your personal profile and photo are not shared.</p>
+    <p class="field-help">Expires {{ invitation.expires_at }}</p>
+    <form method="post" action="{% url 'workspaces:respond_invitation' invitation.pk %}">
+      {% csrf_token %}
+      <button class="button button-primary" type="submit" name="action" value="accept">Accept invitation</button>
+      <button class="button button-secondary" type="submit" name="action" value="decline">Decline</button>
+    </form>
+  </section>
+{% empty %}
+  <section class="panel entry-panel"><p class="muted">No pending invitations.</p></section>
+{% endfor %}
+{% endblock %}

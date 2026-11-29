@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.transactions.apps.TransactionsConfig",
     "apps.dashboard.apps.DashboardConfig",
     "apps.notifications.apps.NotificationsConfig",
+    "apps.ai_api.apps.AiApiConfig",
 ]
 
 AUTH_USER_MODEL = "users.User"
@@ -184,3 +185,6 @@ EMAIL_USE_TLS = os.environ.get("DJANGO_EMAIL_USE_TLS", "true").lower() == "true"
 EMAIL_TIMEOUT = 10
 MFA_ENCRYPTION_KEY = os.environ.get("DJANGO_MFA_ENCRYPTION_KEY", "")
 PASSWORD_RESET_TIMEOUT = 60 * 60
+
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
+AI_DAILY_TOKEN_LIMIT = int(os.environ.get("AI_DAILY_TOKEN_LIMIT", "10000"))

@@ -477,3 +477,40 @@ Knowcents rebrand
   diagonal arm, curved loop containing three growth bars, lower leg, and the
   circular swoosh. Bumped the Service Worker shell cache to v8 so the new icon
   replaces the cached one.
+
+Password visibility and shared workspace invitations
+
+- Added accessible eye controls to password inputs, with passwords hidden by
+  default and independent show/hide state for each field.
+- Added owner-controlled sharing for shared workspaces by exact Knowcents email.
+  Recipients accept or decline invitations in the app; invitations expire after
+  seven days. The response is generic and sharing requests are rate limited.
+- Added invitation cancellation and member removal, which revokes that member's
+  account grants. Rejoining does not restore prior grants.
+- Kept personal workspaces and profiles private. Existing financial accounts
+  require separate grants; workspace owners retain their existing default access
+  to accounts created in the shared workspace, as disclosed in the interface.
+
+Knowcents AI assistant
+
+- Added a separate AI API app with an assistant page, AI privacy settings, and
+  user-specific, revocable bearer tokens. Token hashes are stored, and the token
+  is displayed only when created.
+- Integrated OpenAI Responses with read-only, permission-checked financial tools,
+  fixed-rate loan calculations, savings calculations, and financial education.
+  Financial data access is opt-in; tool output omits account names, transaction
+  descriptions, and profile details. Questions are sent to OpenAI.
+- Added an adjustable 10,000-token daily per-user allowance with input/output
+  accounting, conservative reservations, and system-category usage warnings.
+  OpenAI billing is separate and a provider spending limit is recommended.
+- Clearly marked live market prices, news, portfolio analysis and other external
+  data integrations unavailable until sources are configured. The assistant is
+  educational, not a substitute for professional advice.
+
+User-provided OpenAI keys
+
+- Removed the server-wide OpenAI key requirement. Users enter their own OpenAI
+  key for each assistant request; Knowcents does not save it. API clients supply
+  the key separately from their Knowcents bearer token.
+- Kept financial data opt-in and per-user token allowances. OpenAI bills the
+  account associated with the supplied key.

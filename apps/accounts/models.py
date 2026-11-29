@@ -65,7 +65,15 @@ class Account(models.Model):
 
         super().clean()
         if self.created_by_id and self.workspace_id:
-            if not self.workspace.memberships.filter(user_id=self.created_by_id).exists():
+            unchanged_creator = (
+                not self._state.adding
+                and Account.objects.filter(
+                    pk=self.pk, workspace_id=self.workspace_id, created_by_id=self.created_by_id
+                ).exists()
+            )
+            if not unchanged_creator and not self.workspace.memberships.filter(
+                user_id=self.created_by_id
+            ).exists():
                 raise ValidationError({"created_by": "Account creator must belong to this workspace."})
         if self.currency:
             self.currency = self.currency.upper()

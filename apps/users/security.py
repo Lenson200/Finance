@@ -26,6 +26,10 @@ TRUSTED_DEVICE_LIFETIME = timedelta(days=30)
 RECOVERY_CODE_COUNT = 10
 
 
+class MfaEncryptionError(ImproperlyConfigured):
+    pass
+
+
 def _fernet():
     configured_key = settings.MFA_ENCRYPTION_KEY
     if configured_key:
@@ -41,7 +45,7 @@ def _fernet():
     try:
         return Fernet(key)
     except (TypeError, ValueError) as error:
-        raise ImproperlyConfigured(
+        raise MfaEncryptionError(
             "DJANGO_MFA_ENCRYPTION_KEY must be a valid Fernet key."
         ) from error
 
@@ -54,7 +58,7 @@ def decrypt_totp_secret(encrypted_secret):
     try:
         return _fernet().decrypt(encrypted_secret.encode()).decode()
     except (InvalidToken, UnicodeDecodeError) as error:
-        raise ImproperlyConfigured(
+        raise MfaEncryptionError(
             "The stored authenticator secret cannot be decrypted. Check the MFA encryption key."
         ) from error
 
@@ -74,28 +78,31 @@ def matching_totp_counter(secret, code):
 def verify_mfa_factor(user, code):
     with transaction.atomic():
         locked_user = User.objects.select_for_update().get(pk=user.pk)
-        secret = decrypt_totp_secret(locked_user.totp_secret_encrypted)
-        counter = matching_totp_counter(secret, code)
-        if (
-            counter is not None
-            and (
-                locked_user.totp_last_counter is None
-                or counter > locked_user.totp_last_counter
-            )
-        ):
-            locked_user.totp_last_counter = counter
-            locked_user.save(update_fields=("totp_last_counter",))
-            return True
-
         normalized_code = (code or "").replace("-", "").replace(" ", "").upper()
-        for recovery_code in RecoveryCode.objects.select_for_update().filter(
-            user=locked_user,
-            used_at__isnull=True,
+        if len(normalized_code) == 20 and all(
+            character in "0123456789ABCDEF" for character in normalized_code
         ):
             candidate_hash = hashlib.sha256(normalized_code.encode()).hexdigest()
-            if hmac.compare_digest(candidate_hash, recovery_code.code_hash):
-                recovery_code.used_at = timezone.now()
-                recovery_code.save(update_fields=("used_at",))
+            for recovery_code in RecoveryCode.objects.select_for_update().filter(
+                user=locked_user,
+                used_at__isnull=True,
+            ):
+                if hmac.compare_digest(candidate_hash, recovery_code.code_hash):
+                    recovery_code.used_at = timezone.now()
+                    recovery_code.save(update_fields=("used_at",))
+                    return True
+        elif len(normalized_code) == 6 and normalized_code.isdigit():
+            secret = decrypt_totp_secret(locked_user.totp_secret_encrypted)
+            counter = matching_totp_counter(secret, code)
+            if (
+                counter is not None
+                and (
+                    locked_user.totp_last_counter is None
+                    or counter > locked_user.totp_last_counter
+                )
+            ):
+                locked_user.totp_last_counter = counter
+                locked_user.save(update_fields=("totp_last_counter",))
                 return True
     return False
 

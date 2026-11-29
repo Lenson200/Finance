@@ -309,10 +309,56 @@ Shared workspaces use account-level access grants: workspace membership alone
 does not reveal an account or its transactions. The account creator and
 workspace owners receive access by default; other members need an explicit
 view or transaction-writing grant from Account management in Settings.
+Owners can use Share workspace to invite an existing Knowcents account by its
+exact email address. Invitations appear in the recipient's Workspace invitations
+page, expire after seven days, and require acceptance; they are not emailed.
+The response does not disclose whether an address is registered. Owners can
+cancel an invitation by entering the same address, or remove a member and revoke
+their account grants. Personal workspaces cannot be shared. Members can see
+shared workspace information, and owners can access accounts created there;
+profile photos and personal profile pages remain private.
 Transaction history, account lists, exports, reports, and balances use those
 grants. A transfer is visible from a shared side while an unshared account's
 identity remains private; posting a transfer requires write access to both
 accounts.
+
+### Knowcents AI
+
+The separate `apps/ai_api` Django app provides the Knowcents AI interface and
+the bearer-token endpoint `POST /ai/api/ask/`. Each user supplies their own
+OpenAI API key for each request; Knowcents does not save it. OpenAI API billing
+is separate from ChatGPT plans, and charges apply to the key owner's account.
+Set a provider-side spending limit as well. The server may optionally configure
+`OPENAI_MODEL` (default `gpt-4.1-mini`) and `AI_DAILY_TOKEN_LIMIT` (default
+10,000); no server-wide OpenAI API key is used.
+
+Questions are sent to OpenAI. Financial tools are disabled by default; users
+must opt in under AI settings before account data can be sent. Tools use the
+selected workspace membership and account grants, and send only account types,
+balances, currencies, transaction dates, amounts and categories, not account
+names, descriptions or profile details. User-entered questions can themselves
+contain sensitive information. Model responses use `store: false`; Knowcents
+does not save conversation history. Consult OpenAI's current data handling
+terms before enabling this feature.
+
+The assistant can calculate fixed-rate loan estimates and savings contributions,
+explain financial terms, and summarize permitted balances, recent transactions
+and spending. Live stock prices, news, portfolio holdings and investment
+comparisons are unavailable; external banking, document and economic integrations
+are not configured. AI output is educational and should be checked.
+
+AI settings let each user create, replace or revoke a bearer token. Copy it at
+creation: only its hash is stored. The token grants access only to the AI API
+with that user's workspace permissions, privacy preference and daily allowance.
+For example, send a JSON object with `workspace_id` and `question` to
+`/ai/api/ask/` using `Authorization: Bearer <token>` and the user's OpenAI
+key in the `X-OpenAI-API-Key` header over HTTPS. Do not hardcode keys or log
+that header. The Knowcents token and OpenAI key are different credentials.
+Per-user usage counts provider-reported input and output tokens across tool
+calls and resets at midnight UTC. Before a model
+request, input tokens and a maximum output allowance are reserved atomically;
+an interrupted request can retain its reservation for that day. A usage warning
+is delivered through the System and synchronization notification preference.
 
 The Overview emphasizes available balance (bank, cash, and mobile-money
 balances less short-term debt), with long-term debt shown separately. Savings
@@ -405,7 +451,15 @@ Development sends reset emails to the console. Production must configure the
 secrets are encrypted at rest. Set `DJANGO_MFA_ENCRYPTION_KEY` to a generated
 Fernet key and keep it backed up; if omitted, the key is derived from
 `DJANGO_SECRET_KEY`, and rotating that key without re-encrypting enrolled
-secrets prevents verification.
+secrets prevents verification. If authenticator verification becomes
+unavailable, restore the original `DJANGO_MFA_ENCRYPTION_KEY` (or the original
+`DJANGO_SECRET_KEY` if no dedicated MFA key was used) and restart the server.
+Changing between a dedicated key and the derived key also prevents decryption.
+Alternatively, an unused recovery code can be used to sign in, disable
+two-step verification with the account password, and enroll again. Recovery
+codes are single-use; do not reset accounts or replace keys without a recovery
+plan. If neither the original key nor a recovery code is available, an
+administrator must verify the user's identity before resetting MFA.
 
 ## Profile and identity status
 

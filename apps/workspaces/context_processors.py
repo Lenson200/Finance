@@ -1,4 +1,7 @@
-from apps.workspaces.models import Membership
+from django.utils import timezone
+from django.db.models import F
+
+from apps.workspaces.models import Membership, WorkspaceInvitation
 
 
 def workspace_context(request):
@@ -21,4 +24,10 @@ def workspace_context(request):
         "active_workspace": (
             active_membership.workspace if active_membership else None
         ),
+        "pending_workspace_invitation_count": WorkspaceInvitation.objects.filter(
+            recipient=request.user,
+            expires_at__gt=timezone.now(),
+            workspace__memberships__user_id=F("invited_by_id"),
+            workspace__memberships__role=Membership.Role.OWNER,
+        ).count(),
     }

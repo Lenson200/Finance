@@ -85,6 +85,7 @@ class Notification(models.Model):
         BACKUP_COMPLETED = "backup_completed", "Backup completed"
         BACKUP_FAILED = "backup_failed", "Backup failed"
         APP_UPDATE = "app_update", "Application update available"
+        AI_USAGE_LIMIT = "ai_usage_limit", "AI usage limit"
 
     class Priority(models.TextChoices):
         LOW = "low", "Low"
