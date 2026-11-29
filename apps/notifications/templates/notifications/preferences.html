@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Notification preferences · Knowcents{% endblock %}
+{% block page_heading %}Notification preferences{% endblock %}
+{% block content %}
+<section class="page-intro notification-intro">
+  <div>
+    <span class="eyebrow">NOTIFICATION SETTINGS</span>
+    <h2>Preferences and alerts</h2>
+    <p class="muted">Choose which in-app updates you receive and set personal financial alert limits.</p>
+  </div>
+  <div>
+    <a class="button button-secondary" href="{% url 'dashboard:settings_notifications' %}">App settings</a>
+    <a class="button button-secondary" href="{% url 'notifications:center' %}">Back to notifications</a>
+  </div>
+</section>
+
+<section class="notification-preferences-grid">
+  <article class="panel notification-preferences-panel">
+    <div class="panel-heading"><div><span class="eyebrow">CATEGORIES</span><h3>In-app notification types</h3></div></div>
+    <p class="muted notification-preferences-help">These settings affect in-app notifications only. External email, SMS, and push delivery are not enabled.</p>
+    <form method="post" class="notification-preferences-form" data-notification-action>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_preferences">
+      {% for choice in preferences_form.categories %}
+        <label class="notification-preference-row">
+          <span><strong>{{ choice.choice_label }}</strong><small>In-app alerts and activity in this category</small></span>
+          {{ choice.tag }}
+        </label>
+      {% endfor %}
+      {{ preferences_form.categories.errors }}
+      <button class="button button-primary" type="submit">Save preferences</button>
+    </form>
+  </article>
+
+  <article class="panel notification-preferences-panel">
+    <div class="panel-heading"><div><span class="eyebrow">PERSONAL RULES</span><h3>Financial alerts</h3></div></div>
+    <p class="muted notification-preferences-help">Set thresholds in your workspace reporting currency. Low-balance alerts notify when an account crosses below its limit.</p>
+    {% if rule_form %}
+      <form method="post" class="notification-rule-form" data-notification-action>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_rule">
+        {{ rule_form.non_field_errors }}
+        {% for field in rule_form %}
+          <div class="form-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.name == "threshold" %}<small class="field-help">Currency: {{ membership.workspace.base_currency }}</small>{% endif %}
+            {{ field.errors }}
+          </div>
+        {% endfor %}
+        <button class="button button-primary" type="submit">Add alert rule</button>
+      </form>
+    {% else %}
+      <p class="muted">Create a workspace and an account before adding financial alert rules.</p>
+    {% endif %}
+    <div class="notification-rule-list">
+      {% for rule in rules %}
+        <div class="notification-rule-row">
+          <span><strong>{{ rule.get_kind_display }}</strong><small>{% if rule.account %}{{ rule.account.name }} · {% endif %}{{ rule.threshold|floatformat:2 }} {{ membership.workspace.base_currency }}</small></span>
+          <form method="post" data-notification-action>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_rule">
+            <input type="hidden" name="rule_id" value="{{ rule.pk }}">
+            <button class="notification-mark-read" type="submit">Remove</button>
+          </form>
+        </div>
+      {% empty %}
+        <p class="muted small">No personal threshold rules yet.</p>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+<script src="{% static 'js/notifications.js' %}" defer></script>
+{% endblock %}

@@ -8,7 +8,27 @@ from apps.users.models import User
 class UserAdmin(DjangoUserAdmin):
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("first_name", "last_name")}),
+        (
+            "Personal info",
+            {
+                "fields": (
+                    "first_name",
+                    "last_name",
+                    "profile_image",
+                    "identity_verified_at",
+                )
+            },
+        ),
+        (
+            "Security",
+            {
+                "fields": (
+                    "mfa_enabled",
+                    "totp_secret_encrypted",
+                    "totp_last_counter",
+                )
+            },
+        ),
         (
             "Permissions",
             {
@@ -32,5 +52,11 @@ class UserAdmin(DjangoUserAdmin):
             },
         ),
     )
-    list_display = ("email", "first_name", "last_name", "is_staff")
+    list_display = (
+        "email",
+        "first_name",
+        "last_name",
+        "identity_verified_at",
+        "is_staff",
+    )
     ordering = ("email",)

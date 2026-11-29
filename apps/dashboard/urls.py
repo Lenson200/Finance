@@ -14,7 +14,9 @@ from apps.dashboard.pages import (
     more,
     reports,
     record_transaction,
+    search,
     settings,
+    settings_notifications,
 )
 from apps.dashboard.views import (
     home,
@@ -31,6 +33,7 @@ urlpatterns = [
     path("", home_cards, name="home"),
     path("home/", home_cards, name="home_cards"),
     path("overview/", home, name="overview"),
+    path("search/", search, name="search"),
     path("timezone/sync/", sync_timezone, name="sync_timezone"),
     path("api/offline/context/", offline_context, name="offline_context"),
     path("service-worker.js", service_worker, name="service_worker"),
@@ -53,5 +56,10 @@ urlpatterns = [
     path("more/", more, name="more"),
     path("settings/", settings, name="settings"),
     path("settings/accounts/", account_management, name="settings_accounts"),
+    path(
+        "settings/notifications/",
+        settings_notifications,
+        name="settings_notifications",
+    ),
     path("bills-payments/", bill_payments, name="bills_payments"),
 ]

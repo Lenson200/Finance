@@ -1,10 +1,28 @@
 import uuid
+import re
+import os
+from datetime import timedelta
+from io import BytesIO
+import tempfile
 
+import pyotp
+from PIL import Image
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import RequestFactory, TestCase, override_settings
+from django.utils import timezone
 
 from apps.categories.models import Category
+from apps.users.models import RecoveryCode, TrustedDevice
+from apps.users.security import (
+    create_recovery_codes,
+    encrypt_totp_secret,
+    record_mfa_failure,
+    verify_mfa_factor,
+)
 from apps.workspaces.models import Membership, Workspace
 
 
@@ -33,6 +51,16 @@ class UserModelTests(TestCase):
 
 
 class AuthenticationPageTests(TestCase):
+    def _login_profile_user(self):
+        user = User.objects.create_user(
+            email="profile@example.com",
+            password="Strong-password-493!",
+            first_name="Profile",
+            last_name="Member",
+        )
+        self.client.force_login(user)
+        return user
+
     def test_registration_creates_personal_workspace_and_signs_user_in(self):
         response = self.client.post(
             "/register/",
@@ -92,3 +120,345 @@ class AuthenticationPageTests(TestCase):
         response = self.client.get("/")
 
         self.assertRedirects(response, "/login/?next=/")
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_email_flow_updates_password_and_revokes_devices(self):
+        user = User.objects.create_user(
+            email="reset@example.com",
+            password="Old-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        TrustedDevice.objects.create(
+            user=user,
+            name="Remembered browser",
+            token_hash="a" * 64,
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+
+        response = self.client.post(
+            "/password-reset/",
+            {"email": "reset@example.com"},
+        )
+
+        self.assertRedirects(response, "/password-reset/done/")
+        self.assertEqual(len(mail.outbox), 1)
+        reset_path = re.search(r"https?://[^/]+(/\S+)", mail.outbox[0].body)
+        self.assertIsNotNone(reset_path)
+        reset_path = reset_path.group(1).rstrip(".")
+        confirm_response = self.client.get(reset_path)
+        self.assertEqual(confirm_response.status_code, 302)
+        confirm_path = confirm_response.url
+
+        response = self.client.post(
+            confirm_path,
+            {
+                "new_password1": "New-strong-password-493!",
+                "new_password2": "New-strong-password-493!",
+            },
+        )
+
+        self.assertRedirects(response, "/reset/done/")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("New-strong-password-493!"))
+        self.assertTrue(user.mfa_enabled)
+        self.assertFalse(TrustedDevice.objects.filter(user=user).exists())
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_response_does_not_disclose_unknown_email(self):
+        User.objects.create_user(
+            email="known@example.com",
+            password="Strong-password-493!",
+        )
+        existing = self.client.post(
+            "/password-reset/",
+            {"email": "known@example.com"},
+        )
+        unknown = self.client.post(
+            "/password-reset/",
+            {"email": "not-registered@example.com"},
+        )
+
+        self.assertEqual(existing.status_code, unknown.status_code)
+        self.assertEqual(existing.url, unknown.url)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_authenticator_setup_sign_in_and_trusted_device(self):
+        user = User.objects.create_user(
+            email="mfa@example.com",
+            password="Strong-password-493!",
+        )
+        self.client.force_login(user)
+
+        setup_response = self.client.post(
+            "/settings/security/",
+            {
+                "action": "begin_setup",
+                "password": "Strong-password-493!",
+            },
+        )
+
+        self.assertEqual(setup_response.status_code, 200)
+        pending_secret = setup_response.context["setup_secret"]
+        self.assertTrue(pending_secret)
+        self.assertContains(setup_response, "Authenticator setup QR code")
+
+        confirm_response = self.client.post(
+            "/settings/security/",
+            {
+                "action": "confirm_setup",
+                "code": pyotp.TOTP(pending_secret).now(),
+            },
+        )
+
+        self.assertEqual(confirm_response.status_code, 200)
+        self.assertTrue(confirm_response.context["mfa_enabled"])
+        self.assertEqual(len(confirm_response.context["recovery_codes"]), 10)
+        user.refresh_from_db()
+        self.assertTrue(user.mfa_enabled)
+        self.assertEqual(RecoveryCode.objects.filter(user=user).count(), 10)
+
+        self.client.post("/logout/")
+        login_response = self.client.post(
+            "/login/",
+            {"username": user.email, "password": "Strong-password-493!"},
+        )
+        self.assertRedirects(login_response, "/mfa/verify/")
+        code = pyotp.TOTP(pending_secret).generate_otp(user.totp_last_counter + 1)
+        verify_response = self.client.post(
+            "/mfa/verify/",
+            {"code": code, "trust_device": "on"},
+            HTTP_USER_AGENT="Test Browser",
+        )
+        self.assertRedirects(verify_response, "/")
+        self.assertTrue(
+            verify_response.cookies["knowcents_trusted_device"]["httponly"]
+        )
+        self.assertEqual(
+            self.client.session.get_expiry_age(),
+            settings.SESSION_COOKIE_AGE,
+        )
+        self.assertTrue(
+            TrustedDevice.objects.filter(user=user, name="Test Browser").exists()
+        )
+
+        self.client.post("/logout/")
+        trusted_login = self.client.post(
+            "/login/",
+            {"username": user.email, "password": "Strong-password-493!"},
+        )
+        self.assertRedirects(trusted_login, "/")
+        self.assertNotIn("mfa_pending_user_id", self.client.session)
+
+    def test_recovery_code_is_single_use(self):
+        user = User.objects.create_user(
+            email="recovery@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        recovery_code = create_recovery_codes(user)[0]
+
+        self.assertTrue(verify_mfa_factor(user, recovery_code))
+        self.assertFalse(verify_mfa_factor(user, recovery_code))
+
+    def test_authenticator_code_cannot_be_replayed(self):
+        secret = pyotp.random_base32()
+        user = User.objects.create_user(
+            email="replay@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(secret),
+        )
+        code = pyotp.TOTP(secret).now()
+
+        self.assertTrue(verify_mfa_factor(user, code))
+        self.assertFalse(verify_mfa_factor(user, code))
+
+    def test_disabling_mfa_requires_password_and_factor_and_revokes_devices(self):
+        secret = pyotp.random_base32()
+        user = User.objects.create_user(
+            email="disable-mfa@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(secret),
+        )
+        TrustedDevice.objects.create(
+            user=user,
+            name="Trusted browser",
+            token_hash="b" * 64,
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        self.client.force_login(user)
+
+        response = self.client.post(
+            "/settings/security/",
+            {
+                "action": "disable",
+                "password": "Strong-password-493!",
+                "code": pyotp.TOTP(secret).now(),
+            },
+        )
+
+        self.assertRedirects(response, "/settings/security/")
+        user.refresh_from_db()
+        self.assertFalse(user.mfa_enabled)
+        self.assertFalse(TrustedDevice.objects.filter(user=user).exists())
+        self.assertFalse(RecoveryCode.objects.filter(user=user).exists())
+
+    def test_mfa_verification_is_rate_limited_by_account_and_client_address(self):
+        user = User.objects.create_user(
+            email="throttle@example.com",
+            password="Strong-password-493!",
+            mfa_enabled=True,
+            totp_secret_encrypted=encrypt_totp_secret(pyotp.random_base32()),
+        )
+        request = RequestFactory().get("/", REMOTE_ADDR="127.0.0.1")
+        for _ in range(10):
+            record_mfa_failure(user, request)
+
+        self.client.post(
+            "/login/",
+            {"username": user.email, "password": "Strong-password-493!"},
+        )
+        response = self.client.post("/mfa/verify/", {"code": "000000"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Too many verification attempts")
+
+    def test_security_settings_requires_login(self):
+        response = self.client.get("/settings/security/")
+
+        self.assertRedirects(
+            response,
+            "/login/?next=/settings/security/",
+        )
+
+    def test_profile_page_shows_identity_status_and_profile_settings_links(self):
+        self.user = self._login_profile_user()
+        response = self.client.get("/profile/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Knowcents member")
+        self.assertContains(response, "Identity verification")
+        self.assertContains(response, "Not completed")
+        self.assertContains(response, "Cards &amp; Payments")
+        self.assertNotContains(response, "verified-badge")
+
+        self.user.identity_verified_at = timezone.now()
+        self.user.save(update_fields=("identity_verified_at",))
+        response = self.client.get("/profile/")
+
+        self.assertContains(response, "Verified Account")
+        self.assertContains(response, "Completed")
+        self.assertContains(response, 'aria-label="Verified account"')
+
+    def test_profile_edit_renders_existing_private_photo_without_public_url(self):
+        self.user = self._login_profile_user()
+        image_buffer = BytesIO()
+        Image.new("RGB", (4, 4), color="teal").save(image_buffer, format="PNG")
+
+        with tempfile.TemporaryDirectory() as private_profile_root:
+            with override_settings(PRIVATE_PROFILE_ROOT=private_profile_root):
+                self.user.profile_image.save(
+                    "profile.png",
+                    SimpleUploadedFile(
+                        "profile.png",
+                        image_buffer.getvalue(),
+                        content_type="image/png",
+                    ),
+                    save=True,
+                )
+
+                response = self.client.get("/profile/?edit=1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Current photo is set")
+        self.assertContains(response, 'name="profile_image-clear"')
+
+    def test_profile_edit_updates_name_and_image_but_not_email_or_verification(self):
+        self.user = self._login_profile_user()
+        image_buffer = BytesIO()
+        Image.new("RGB", (4, 4), color="teal").save(image_buffer, format="PNG")
+        image = SimpleUploadedFile(
+            "profile.png",
+            image_buffer.getvalue(),
+            content_type="image/png",
+        )
+
+        with tempfile.TemporaryDirectory() as private_profile_root:
+            with override_settings(PRIVATE_PROFILE_ROOT=private_profile_root):
+                response = self.client.post(
+                    "/profile/?edit=1",
+                    {
+                        "first_name": "Alex",
+                        "last_name": "Morgan",
+                        "profile_image": image,
+                    },
+                )
+                self.assertRedirects(response, "/profile/")
+                image_response = self.client.get("/profile/image/")
+                self.assertEqual(image_response.status_code, 200)
+                self.assertIn("private", image_response["Cache-Control"])
+                self.assertIn("no-store", image_response["Cache-Control"])
+                self.assertEqual(
+                    b"".join(image_response.streaming_content),
+                    image_buffer.getvalue(),
+                )
+
+                other_user = User.objects.create_user(
+                    email="other-profile@example.com",
+                    password="Strong-password-493!",
+                )
+                other_client = self.client_class()
+                other_client.force_login(other_user)
+                self.assertEqual(
+                    other_client.get("/profile/image/").status_code,
+                    404,
+                )
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.get_full_name(), "Alex Morgan")
+        self.assertEqual(self.user.email, "profile@example.com")
+        self.assertTrue(self.user.profile_image.name.startswith("profiles/"))
+        self.assertFalse(self.user.is_identity_verified)
+
+    def test_profile_rejects_oversized_and_non_image_uploads(self):
+        self.user = self._login_profile_user()
+        image_buffer = BytesIO()
+        pixels = os.urandom(1400 * 1400 * 3)
+        Image.frombytes("RGB", (1400, 1400), pixels).save(
+            image_buffer,
+            format="PNG",
+        )
+        large_image = SimpleUploadedFile(
+            "large.png",
+            image_buffer.getvalue(),
+            content_type="image/png",
+        )
+        response = self.client.post(
+            "/profile/?edit=1",
+            {
+                "first_name": "Sam",
+                "last_name": "Member",
+                "profile_image": large_image,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "smaller than 5 MB")
+
+        fake_image = SimpleUploadedFile(
+            "fake.png",
+            b"not an image",
+            content_type="image/png",
+        )
+        response = self.client.post(
+            "/profile/?edit=1",
+            {
+                "first_name": "Sam",
+                "last_name": "Member",
+                "profile_image": fake_image,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Upload a valid image")

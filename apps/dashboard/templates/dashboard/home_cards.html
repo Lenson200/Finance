@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Home · PocketFinance{% endblock %}
+{% block title %}Home · Knowcents{% endblock %}
 {% block page_heading %}Home{% endblock %}
 {% block content %}
-<section class="welcome-row">
+<section class="welcome-row dashboard-welcome">
   <div>
+    <span class="eyebrow">YOUR FINANCES</span>
     <h2>Hello, {{ user.first_name|default:"there" }}.</h2>
     <p class="muted">Your financial snapshot for this month.</p>
   </div>
@@ -12,18 +13,20 @@
   {% endif %}
 </section>
 
-<section class="summary-grid" aria-label="Monthly financial summary">
-  <article class="summary-card">
-    <span class="card-label">NET WORTH</span>
+<section class="summary-grid home-summary" aria-label="Monthly financial summary">
+  <article class="summary-card home-balance-card">
+    <div class="balance-card-top"><span class="card-label">NET WORTH</span><span class="balance-card-icon" aria-hidden="true">◈</span></div>
     {% if reporting_summary %}
       <strong class="summary-value">{{ reporting_summary.net_worth|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
-      <span class="muted small">Across accounts shared with you</span>
+      <span class="balance-card-caption">Across accounts shared with you</span>
     {% else %}
       <strong class="summary-value">—</strong>
-      <span class="muted small">Choose a workspace to see your finances</span>
+      <span class="balance-card-caption">Choose a workspace to see your finances</span>
     {% endif %}
+    <a class="balance-card-link" href="{% url 'dashboard:overview' %}">Open financial overview <span aria-hidden="true">→</span></a>
   </article>
-  <article class="summary-card">
+  <article class="summary-card home-metric-card income-metric">
+    <span class="metric-icon income-icon" aria-hidden="true">↗</span>
     <span class="card-label">INCOME THIS MONTH</span>
     {% if reporting_summary %}
       <strong class="summary-value income-value">{{ reporting_summary.income|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
@@ -33,7 +36,8 @@
       <span class="muted small">No transactions recorded yet</span>
     {% endif %}
   </article>
-  <article class="summary-card">
+  <article class="summary-card home-metric-card expense-metric">
+    <span class="metric-icon expense-icon" aria-hidden="true">↘</span>
     <span class="card-label">EXPENSES THIS MONTH</span>
     {% if reporting_summary %}
       <strong class="summary-value expense-value">{{ reporting_summary.expenses|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>

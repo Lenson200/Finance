@@ -1,14 +1,14 @@
 {
-  "name": "PocketFinance",
-  "short_name": "PocketFinance",
+  "name": "Knowcents",
+  "short_name": "Knowcents",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f7f8fa",
-  "theme_color": "#13243a",
+  "theme_color": "#061329",
   "icons": [
     {
-      "src": "/static/icons/pocketfinance.svg",
+      "src": "/static/icons/knowcents.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

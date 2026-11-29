@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Goals · PocketFinance{% endblock %}
+{% block title %}Goals · Knowcents{% endblock %}
 {% block page_heading %}Goals{% endblock %}
 {% block content %}
 <section class="page-intro">
@@ -63,6 +63,8 @@
         <p class="goal-congratulations">Congratulations! You reached your goal.</p>
       {% elif card.goal.progress_percent >= 75 %}
         <p class="goal-congratulations">Amazing progress. You’re in the home stretch!</p>
+      {% else %}
+        <p class="goal-note">Every contribution brings you closer.</p>
       {% endif %}
       <div class="goal-amounts">
         <strong>{{ card.goal.current_savings|floatformat:2 }} <small>{{ membership.workspace.base_currency }}</small></strong>

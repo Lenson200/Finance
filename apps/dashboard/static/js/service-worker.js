@@ -1,5 +1,5 @@
-const CACHE_NAME = "pocketfinance-shell-v1";
-const PAGE_CACHE = "pocketfinance-entry-v1";
+const CACHE_NAME = "knowcents-shell-v8";
+const PAGE_CACHE = "knowcents-entry-v1";
 const DB_NAME = "pocketfinance-offline";
 const DB_VERSION = 1;
 const STATIC_ASSETS = [
@@ -7,7 +7,7 @@ const STATIC_ASSETS = [
   "/static/js/main.js",
   "/static/offline.html",
   "/static/manifest.webmanifest",
-  "/static/icons/pocketfinance.svg",
+  "/static/icons/knowcents.svg",
 ];
 
 const openDatabase = () => new Promise((resolve, reject) => {
@@ -179,7 +179,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("sync", (event) => {
-  if (event.tag === "pocketfinance-transactions") {
+  if (event.tag === "knowcents-transactions") {
     event.waitUntil(syncTransactions());
   }
 });

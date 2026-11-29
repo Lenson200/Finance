@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Search · Knowcents{% endblock %}
+{% block page_heading %}Search{% endblock %}
+{% block content %}
+<section class="page-intro search-page-intro">
+  <div>
+    <span class="eyebrow">WORKSPACE SEARCH</span>
+    <h2>Search your finances</h2>
+    <p class="muted">Find records and pages you have access to{% if membership %} in {{ membership.workspace.name }}{% else %} across your workspace{% endif %}.</p>
+  </div>
+</section>
+
+<section class="panel global-search-panel">
+  <form class="overview-search-form global-search-form" method="get" action="{% url 'dashboard:search' %}" role="search">
+    <label class="sr-only" for="global-search-query">Search accounts, transactions, categories, goals, and pages</label>
+    <span class="overview-search-icon" aria-hidden="true">⌕</span>
+    <input id="global-search-query" type="search" name="q" value="{{ query }}" placeholder="Search accounts, transactions, categories, goals..." autocomplete="off" autofocus>
+    <button class="button button-primary" type="submit">Search</button>
+  </form>
+</section>
+
+{% if query %}
+  <div class="search-results-heading">
+    <h3>Results for “{{ query }}”</h3>
+    <span class="muted small">{{ result_count }} result{{ result_count|pluralize }}</span>
+  </div>
+  {% if result_count %}
+    <div class="search-results-grid">
+      {% for group in groups %}
+        {% if group.results %}
+          <section class="panel search-result-group">
+            <div class="panel-heading"><h3>{{ group.name }}</h3><span class="search-result-count">{{ group.results|length }}</span></div>
+            <div class="search-result-list">
+              {% for result in group.results %}
+                <a class="search-result-row" href="{{ result.url }}">
+                  <span class="search-result-icon" aria-hidden="true">{% if group.name == "Transactions" %}↔{% elif group.name == "Accounts" %}▣{% elif group.name == "Categories" %}◉{% elif group.name == "Your goals" %}◎{% else %}⌕{% endif %}</span>
+                  <span class="search-result-copy"><strong>{{ result.title }}</strong><small>{{ result.subtitle }}</small></span>
+                  <span class="search-result-arrow" aria-hidden="true">→</span>
+                </a>
+              {% endfor %}
+            </div>
+          </section>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="panel search-empty-state">
+      <span class="empty-icon" aria-hidden="true">⌕</span>
+      <h3>No matching records found</h3>
+      <p class="muted">Try another name, description, category, or page.</p>
+    </section>
+  {% endif %}
+{% else %}
+  <section class="panel search-empty-state">
+    <span class="empty-icon" aria-hidden="true">⌕</span>
+    <h3>Search your workspace</h3>
+    <p class="muted">Search account names, transaction descriptions, categories, your goals, or app pages.</p>
+  </section>
+{% endif %}
+{% endblock %}

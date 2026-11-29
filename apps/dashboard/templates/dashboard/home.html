@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Overview · PocketFinance{% endblock %}
+{% block title %}Overview · Knowcents{% endblock %}
 {% block page_heading %}Overview{% endblock %}
 {% block content %}
-<section class="welcome-row">
+<section class="welcome-row dashboard-welcome">
   <div>
+    <span class="eyebrow">YOUR FINANCES</span>
     <h2>Hello, {{ user.first_name|default:"there" }}.</h2>
     <p class="muted">Your available money and recent activity at a glance.</p>
   </div>
@@ -14,7 +15,16 @@
   {% endif %}
 </section>
 
-<section class="panel range-panel">
+<section class="overview-search-panel" aria-label="Search the app">
+  <form class="overview-search-form" method="get" action="{% url 'dashboard:search' %}" role="search">
+    <label class="sr-only" for="overview-global-search">Search accounts, transactions, categories, goals, and pages</label>
+    <span class="overview-search-icon" aria-hidden="true">⌕</span>
+    <input id="overview-global-search" type="search" name="q" placeholder="Search accounts, transactions, categories, goals..." autocomplete="off">
+    <button class="button button-primary" type="submit">Search</button>
+  </form>
+</section>
+
+<section class="panel range-panel dashboard-range-panel">
   <form method="get" class="date-range-form">
     <label for="overview-range">Date range</label>
     <select id="overview-range" name="range">
@@ -30,43 +40,47 @@
   </form>
 </section>
 
-<section class="summary-grid overview-summary" aria-label="Available balance">
+<section class="overview-financial-overview" aria-label="Available balance and debt">
   <article class="summary-card available-card">
-    <span class="card-label">AVAILABLE BALANCE</span>
+    <div class="balance-card-top"><span class="card-label">AVAILABLE BALANCE</span><span class="balance-card-icon" aria-hidden="true">↗</span></div>
     {% if reporting_summary %}
       <strong class="summary-value">{{ reporting_summary.available_cash|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
-      <span class="muted small">Bank, cash &amp; mobile money − short-term debt</span>
+      <span class="balance-card-caption">Bank, cash &amp; mobile money − short-term debt</span>
     {% else %}
       <strong class="summary-value">—</strong>
-      <span class="muted small">Choose a workspace to see your balance</span>
+      <span class="balance-card-caption">Choose a workspace to see your balance</span>
     {% endif %}
+    <a class="balance-card-link" href="{% url 'dashboard:accounts' %}">View all accounts <span aria-hidden="true">→</span></a>
   </article>
-  <article class="summary-card">
-    <span class="card-label">SHORT-TERM DEBT</span>
-    {% if reporting_summary %}
-      <strong class="summary-value expense-value">{{ reporting_summary.short_term_debt|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
-      <span class="muted small">Deducted from available balance</span>
-    {% else %}<strong class="summary-value">—</strong>{% endif %}
-  </article>
-  <article class="summary-card">
-    <span class="card-label">LONG-TERM DEBT</span>
-    {% if reporting_summary %}
-      <strong class="summary-value">{{ reporting_summary.long_term_debt|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
-      <span class="muted small">Tracked separately from available balance</span>
-    {% else %}<strong class="summary-value">—</strong>{% endif %}
+  <article class="panel debt-summary">
+    <div class="panel-heading"><div><span class="eyebrow">LIABILITIES</span><h3>Debt overview</h3></div><span class="debt-icon" aria-hidden="true">−</span></div>
+    <div class="debt-stat">
+      <span><i class="debt-dot short-debt-dot"></i>Short-term debt</span>
+      {% if reporting_summary %}<strong class="expense-value">{{ reporting_summary.short_term_debt|floatformat:2 }} <small>{{ reporting_summary.currency }}</small></strong>{% else %}<strong>—</strong>{% endif %}
+      <small class="debt-note">Deducted from available balance</small>
+    </div>
+    <div class="debt-stat">
+      <span><i class="debt-dot long-debt-dot"></i>Long-term debt</span>
+      {% if reporting_summary %}<strong>{{ reporting_summary.long_term_debt|floatformat:2 }} <small>{{ reporting_summary.currency }}</small></strong>{% else %}<strong>—</strong>{% endif %}
+      <small class="debt-note">Tracked separately from available balance</small>
+    </div>
   </article>
 </section>
 
-<section class="overview-metrics">
-  <article class="summary-card">
+<section class="overview-metrics" aria-label="Income and expenses for selected date range">
+  <article class="summary-card metric-card income-metric">
+    <span class="metric-icon income-icon" aria-hidden="true">↗</span>
     <span class="card-label">INCOME IN RANGE</span>
     {% if reporting_summary %}<strong class="summary-value income-value">{{ reporting_summary.income|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
     {% else %}<strong class="summary-value">—</strong>{% endif %}
+    <span class="muted small">Money received in this period</span>
   </article>
-  <article class="summary-card">
+  <article class="summary-card metric-card expense-metric">
+    <span class="metric-icon expense-icon" aria-hidden="true">↘</span>
     <span class="card-label">SPENDING IN RANGE</span>
     {% if reporting_summary %}<strong class="summary-value expense-value">{{ reporting_summary.expenses|floatformat:2 }} <span>{{ reporting_summary.currency }}</span></strong>
     {% else %}<strong class="summary-value">—</strong>{% endif %}
+    <span class="muted small">Money spent in this period</span>
   </article>
 </section>
 
@@ -77,38 +91,60 @@
 
 {% if reporting_summary %}
   <section class="overview-charts" aria-label="Financial charts">
-    <article class="panel chart-panel">
-      <div class="panel-heading"><div><span class="eyebrow">CASH IN</span><h3>Income</h3></div><strong class="income-value">{{ reporting_summary.currency }}</strong></div>
-      <div class="chart-bars" role="img" aria-label="Income graph for selected date range">
-        {% for period in reporting_summary.graph_periods %}
-          <div class="chart-column">
-            <div class="chart-track"><span class="chart-bar income-bar" style="height:{{ period.income_height }}%" title="{{ period.label }} · {{ period.income|floatformat:2 }}"></span></div>
-            <small>{{ period.label }}</small>
-          </div>
-        {% endfor %}
+    <article class="panel chart-panel chart-panel-wide overview-cashflow-panel">
+      <div class="panel-heading cashflow-heading">
+        <div><span class="eyebrow">CASHFLOW</span><h3>Income vs. spending</h3><p class="muted">Compare money in, money out, and net cashflow</p></div>
+        <span class="chart-currency">{{ reporting_summary.currency }}</span>
+      </div>
+      <div class="cashflow-legend"><span><i class="legend-dot income-dot"></i>Income</span><span><i class="legend-dot expense-dot"></i>Expenses</span><span class="cashflow-net-total {% if reporting_summary.net_cashflow < 0 %}negative{% endif %}">Net cashflow <strong>{{ reporting_summary.net_cashflow|floatformat:2 }} {{ reporting_summary.currency }}</strong></span></div>
+      <div class="cashflow-chart">
+        <svg class="cashflow-svg" viewBox="0 0 920 232" preserveAspectRatio="none" role="img" aria-label="Smooth line chart comparing income and spending over the selected date range.">
+          <defs>
+            <linearGradient id="income-area-gradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#16834a" stop-opacity=".2"/><stop offset="100%" stop-color="#16834a" stop-opacity="0"/></linearGradient>
+            <linearGradient id="expense-area-gradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#c6535a" stop-opacity=".16"/><stop offset="100%" stop-color="#c6535a" stop-opacity="0"/></linearGradient>
+          </defs>
+          {% for line in reporting_summary.chart_gridlines %}
+            <line class="chart-gridline" x1="62" x2="884" y1="{{ line.y }}" y2="{{ line.y }}"/>
+            <text class="chart-y-label" x="53" y="{{ line.label_y }}" text-anchor="end">{{ line.label }}</text>
+          {% endfor %}
+          <path class="chart-area income-area" fill="url(#income-area-gradient)" stroke="none" d="{{ reporting_summary.income_chart_area }}"/>
+          <path class="chart-area expense-area" fill="url(#expense-area-gradient)" stroke="none" d="{{ reporting_summary.expense_chart_area }}"/>
+          <path class="chart-line income-line" fill="none" stroke="#16834a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="{{ reporting_summary.income_chart_path }}"/>
+          <path class="chart-line expense-line" fill="none" stroke="#c6535a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="{{ reporting_summary.expense_chart_path }}"/>
+          {% for period in reporting_summary.graph_periods %}
+            <circle class="chart-point income-point" fill="#16834a" stroke="#fff" stroke-width="1.5" cx="{{ period.chart_x }}" cy="{{ period.income_y }}" r="2.6"><title>{{ period.label }} income: {{ period.income|floatformat:2 }} {{ reporting_summary.currency }}</title></circle>
+            <circle class="chart-point expense-point" fill="#c6535a" stroke="#fff" stroke-width="1.5" cx="{{ period.chart_x }}" cy="{{ period.expense_y }}" r="2.6"><title>{{ period.label }} spending: {{ period.expenses|floatformat:2 }} {{ reporting_summary.currency }}</title></circle>
+            {% if period.chart_label %}<text class="chart-x-label" x="{{ period.chart_x }}" y="216" text-anchor="middle">{{ period.chart_label }}</text>{% endif %}
+          {% endfor %}
+        </svg>
       </div>
     </article>
-    <article class="panel chart-panel">
-      <div class="panel-heading"><div><span class="eyebrow">CASH OUT</span><h3>Spending</h3></div><strong class="expense-value">{{ reporting_summary.currency }}</strong></div>
-      <div class="chart-bars" role="img" aria-label="Spending graph for selected date range">
-        {% for period in reporting_summary.graph_periods %}
-          <div class="chart-column">
-            <div class="chart-track"><span class="chart-bar expense-bar" style="height:{{ period.expense_height }}%" title="{{ period.label }} · {{ period.expenses|floatformat:2 }}"></span></div>
-            <small>{{ period.label }}</small>
-          </div>
-        {% endfor %}
-      </div>
+  </section>
+
+  <section class="overview-insights" aria-label="Spending and insights">
+    <article class="panel spending-panel">
+      <div class="panel-heading"><div><span class="eyebrow">SPENDING MIX</span><h3>Top categories</h3><p class="muted">This period · {{ reporting_summary.currency }}</p></div><span class="panel-heading-icon" aria-hidden="true">◔</span></div>
+      {% for category in reporting_summary.top_expense_categories %}
+        <div class="spending-category">
+          <div class="spending-category-heading"><strong>{{ category.name }}</strong><span>{{ category.amount|floatformat:2 }} {{ reporting_summary.currency }}</span></div>
+          <div class="spending-track" role="img" aria-label="{{ category.name }} accounts for {{ category.percent }} percent of net spending"><span style="width:{{ category.width }}%"></span></div>
+        </div>
+      {% empty %}
+        <div class="empty-state compact-empty"><span class="empty-icon" aria-hidden="true">◔</span><h3>No spending to break down</h3><p class="muted">Expenses in this date range will appear here.</p></div>
+      {% endfor %}
+      <a class="text-link" href="{% url 'dashboard:reports' %}">Explore reports <span aria-hidden="true">→</span></a>
     </article>
-    <article class="panel chart-panel chart-panel-wide">
-      <div class="panel-heading"><div><span class="eyebrow">INCOME − SPENDING</span><h3>Cashflow</h3></div><strong class="transfer-value">{{ reporting_summary.currency }}</strong></div>
-      <div class="chart-bars" role="img" aria-label="Cashflow graph for selected date range">
-        {% for period in reporting_summary.graph_periods %}
-          <div class="chart-column">
-            <div class="chart-track"><span class="chart-bar cashflow-bar {% if period.cashflow < 0 %}cashflow-negative{% endif %}" style="height:{{ period.cashflow_height }}%" title="{{ period.label }} · {{ period.cashflow|floatformat:2 }}"></span></div>
-            <small>{{ period.label }}</small>
-          </div>
-        {% endfor %}
-      </div>
+    <article class="panel overview-insight-panel">
+      <div class="panel-heading"><div><span class="eyebrow">SMART INSIGHTS</span><h3>At a glance</h3></div><span class="panel-heading-icon insight-icon" aria-hidden="true">✦</span></div>
+      {% for insight in reporting_summary.overview_insights %}
+        <div class="overview-insight-card {{ insight.kind }}">
+          <span class="overview-insight-icon" aria-hidden="true">{% if insight.kind == "positive" %}↗{% elif insight.kind == "warning" %}!{% else %}◉{% endif %}</span>
+          <div><strong>{{ insight.title }}</strong><p>{{ insight.text }}</p></div>
+        </div>
+      {% empty %}
+        <div class="empty-state compact-empty"><span class="empty-icon" aria-hidden="true">✦</span><h3>Your insights will appear here</h3><p class="muted">Add activity to see a helpful summary of your finances.</p></div>
+      {% endfor %}
+      <a class="text-link" href="{% url 'dashboard:reports' %}">View analytics <span aria-hidden="true">→</span></a>
     </article>
   </section>
 {% endif %}

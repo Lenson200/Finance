@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Verify sign-in · Knowcents{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <a class="brand auth-brand" href="{% url 'login' %}">
+    <span class="brand-mark" aria-hidden="true"><img src="{% static 'icons/knowcents.svg' %}" alt="" width="36" height="36"></span><span class="brand-text"><strong>Know<em>cents</em></strong><small>LEARN • PLAN • GROW</small></span>
+  </a>
+  <h1>Verify it’s you</h1>
+  <p class="muted">Enter a code from your authenticator app, or use one of your recovery codes.</p>
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {{ field.errors }}
+    {% endfor %}
+    <button class="button button-primary" type="submit">Continue</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Create account · PocketFinance{% endblock %}
+{% load static %}
+{% block title %}Create account · Knowcents{% endblock %}
 {% block content %}
 <section class="auth-card">
   <a class="brand auth-brand" href="{% url 'register' %}">
-    <span class="brand-mark">P</span><span>PocketFinance</span>
+    <span class="brand-mark" aria-hidden="true"><img src="{% static 'icons/knowcents.svg' %}" alt="" width="36" height="36"></span><span class="brand-text"><strong>Know<em>cents</em></strong><small>LEARN • PLAN • GROW</small></span>
   </a>
   <h1>Create your account</h1>
   <p class="muted">Start with a private personal workspace. You can add a shared one anytime.</p>

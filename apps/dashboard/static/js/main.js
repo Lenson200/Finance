@@ -66,7 +66,7 @@
       const registration = serviceWorkerRegistration
         || await navigator.serviceWorker.ready;
       if (registration.sync) {
-        await registration.sync.register("pocketfinance-transactions");
+        await registration.sync.register("knowcents-transactions");
       } else if (navigator.onLine) {
         (registration.active || navigator.serviceWorker.controller)
           ?.postMessage({ type: "SYNC_OFFLINE_TRANSACTIONS" });

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Notifications · Knowcents{% endblock %}
+{% block page_heading %}Notifications{% endblock %}
+{% block content %}
+<section class="page-intro notification-intro">
+  <div>
+    <span class="eyebrow">IN-APP NOTIFICATIONS</span>
+    <h2>Notifications</h2>
+    <p class="muted">{% if unread_count %}{{ unread_count }} unread notification{{ unread_count|pluralize }}{% else %}You’re all caught up{% endif %}</p>
+  </div>
+  <div class="notification-intro-actions">
+    <a class="button button-secondary" href="{% url 'notifications:preferences' %}">Preferences</a>
+    {% if unread_count %}
+      <form method="post" action="{% url 'notifications:read_all' %}" data-notification-action>
+        {% csrf_token %}
+        <button class="button button-primary" type="submit">Mark all read</button>
+      </form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel notification-center-panel">
+  <div class="notification-toolbar">
+    <nav class="notification-tabs" aria-label="Notification filters">
+      <a class="{% if filter_name != 'unread' and not selected_category %}active{% endif %}" href="{% url 'notifications:center' %}">All</a>
+      <a class="{% if filter_name == 'unread' %}active{% endif %}" href="{% url 'notifications:center' %}?filter=unread">Unread</a>
+      <a class="{% if selected_category == 'financial' %}active{% endif %}" href="{% url 'notifications:center' %}?category=financial">Financial</a>
+      <a class="{% if selected_category == 'reminders' %}active{% endif %}" href="{% url 'notifications:center' %}?category=reminders">Reminders</a>
+    </nav>
+    <form method="get" class="notification-category-filter">
+      {% if filter_name == "unread" %}<input type="hidden" name="filter" value="unread">{% endif %}
+      <label class="sr-only" for="notification-category">Filter by category</label>
+      <select id="notification-category" name="category" data-auto-submit>
+        <option value="">All categories</option>
+        {% for value, label in categories %}
+          <option value="{{ value }}" {% if selected_category == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  {% for heading, items in groups %}
+    <section class="notification-day-group">
+      <h3 class="notification-day-heading">{{ heading }}</h3>
+      <div class="notification-list">
+        {% for notification in items %}
+          <article class="notification-item {% if not notification.read_at %}unread{% endif %} priority-{{ notification.priority }}">
+            <span class="notification-item-icon category-{{ notification.category }}" aria-hidden="true">
+              {% if notification.category == "financial" %}!
+              {% elif notification.category == "reminders" %}◷
+              {% elif notification.category == "transactions" %}↔
+              {% elif notification.category == "budgets" %}% 
+              {% elif notification.category == "goals" %}◎
+              {% elif notification.category == "insights" %}✦
+              {% elif notification.category == "workspace" %}⌂
+              {% elif notification.category == "recurring" %}↻
+              {% elif notification.category == "security" %}◇
+              {% else %}↻{% endif %}
+            </span>
+            <div class="notification-item-content">
+              <div class="notification-item-heading">
+                <h4>{{ notification.title }}</h4>
+                {% if notification.priority == "high" %}<span class="notification-priority">Important</span>{% endif %}
+                {% if not notification.read_at %}<span class="notification-unread-dot" aria-label="Unread"></span>{% endif %}
+              </div>
+              <p>{{ notification.message }}</p>
+              <div class="notification-item-meta">
+                <span>{{ notification.created_at|timesince }} ago</span>
+                <span>{{ notification.get_category_display }}</span>
+              </div>
+            </div>
+            <div class="notification-item-actions">
+              {% if notification.target_url %}
+                <form method="post" action="{% url 'notifications:open' notification.pk %}" data-notification-action>
+                  {% csrf_token %}
+                  <button class="notification-view-link" type="submit">View <span aria-hidden="true">→</span></button>
+                </form>
+              {% endif %}
+              {% if not notification.read_at %}
+                <form method="post" action="{% url 'notifications:read' notification.pk %}" data-notification-action>
+                  {% csrf_token %}
+                  <button class="notification-mark-read" type="submit">Mark read</button>
+                </form>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% empty %}
+    <div class="notification-empty">
+      <span class="notification-empty-icon" aria-hidden="true">♧</span>
+      <h3>{% if filter_name == "unread" %}No unread notifications{% else %}No notifications yet{% endif %}</h3>
+      <p class="muted">Important updates from your finances and workspace will appear here.</p>
+      <a class="button button-secondary" href="{% url 'notifications:preferences' %}">Manage preferences</a>
+    </div>
+  {% endfor %}
+</section>
+<script src="{% static 'js/notifications.js' %}" defer></script>
+{% endblock %}

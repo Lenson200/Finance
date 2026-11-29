@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Account management · PocketFinance{% endblock %}
+{% block title %}Account management · Knowcents{% endblock %}
 {% block page_heading %}Settings{% endblock %}
 {% block content %}
 <section class="page-intro">
@@ -9,8 +9,11 @@
   </div>
 </section>
 <nav class="settings-tabs" aria-label="Settings sections">
+  <a class="settings-tab" href="{% url 'users:profile' %}">Profile</a>
   <a class="settings-tab" href="{% url 'dashboard:settings' %}">Workspace</a>
   <a class="settings-tab active" href="{% url 'dashboard:settings_accounts' %}">Account management</a>
+  <a class="settings-tab" href="{% url 'dashboard:settings_notifications' %}">Notifications</a>
+  <a class="settings-tab" href="{% url 'users:security_settings' %}">Security</a>
 </nav>
 {% if account_form %}
   <section class="panel entry-panel">
@@ -80,7 +83,9 @@
         {% for grant in grants %}
           <tr>
             <td>{{ grant.account.name }}</td>
-            <td>{{ grant.membership.user.get_full_name|default:grant.membership.user.email }}</td>
+            <td>
+              {{ grant.membership.user.get_full_name|default:grant.membership.user.email }}
+            </td>
             <td>{% if grant.can_manage %}Manager{% elif grant.can_write %}Can record transactions{% else %}View only{% endif %}</td>
             <td>
               {% if not grant.can_manage %}

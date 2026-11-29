@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Profile · Knowcents{% endblock %}
+{% block page_heading %}Profile{% endblock %}
+{% block content %}
+<section class="profile-page">
+  <article class="panel profile-hero">
+    <div class="profile-identity">
+      <span class="profile-avatar-wrap">
+        {% if user.profile_image %}
+          <img class="profile-avatar" src="{% url 'users:profile_image' %}" alt="Profile photo for {{ user.get_full_name|default:user.email }}">
+        {% else %}
+          <span class="profile-avatar profile-avatar-placeholder" aria-hidden="true">{{ user.first_name|default:user.email|slice:":1"|upper }}</span>
+        {% endif %}
+        {% if user.is_identity_verified %}
+          <span class="verified-avatar-check" aria-label="Verified account">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.3 8.2 3 3 6.4-6.5"/></svg>
+          </span>
+        {% endif %}
+      </span>
+      <div class="profile-identity-copy">
+        <h2>{{ user.get_full_name|default:user.email }} {% include "users/verified_badge.html" with profile_user=user %}</h2>
+        <p>{{ user.email }}</p>
+        {% if user.is_identity_verified %}
+          <span class="profile-verified-label">{% include "users/verified_badge.html" with profile_user=user %} Verified Account</span>
+        {% else %}
+          <span class="profile-member-label">Knowcents member · Not verified</span>
+        {% endif %}
+      </div>
+    </div>
+    <a class="button button-secondary" href="{% url 'users:profile' %}?edit=1">Edit profile</a>
+  </article>
+
+  {% if profile_editing %}
+    <article class="panel profile-edit-panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">PERSONAL INFORMATION</span><h3>Edit profile</h3></div>
+        <a class="text-link" href="{% url 'users:profile' %}">Cancel</a>
+      </div>
+      <p class="muted small">Update your name and profile photo. Email changes will be added with an email-verification flow.</p>
+      <form method="post" enctype="multipart/form-data" class="form-stack">
+        {% csrf_token %}
+        {{ profile_form.non_field_errors }}
+        {% for field in profile_form %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {{ field.errors }}
+        {% endfor %}
+        <span class="field-help">JPG, PNG, or WebP; maximum file size 5 MB.</span>
+        <button class="button button-primary" type="submit">Save profile</button>
+      </form>
+    </article>
+  {% endif %}
+
+  <div class="profile-layout">
+    <nav class="panel profile-menu" aria-label="Profile and account settings">
+      <h3>Account</h3>
+      <a href="{% url 'users:profile' %}?edit=1"><span>Personal Information</span><span aria-hidden="true">›</span></a>
+      <a href="{% url 'dashboard:settings' %}"><span>Account Settings</span><span aria-hidden="true">›</span></a>
+      <span class="profile-menu-unavailable"><span>Cards &amp; Payments</span><small>Not available yet</small></span>
+      <a href="#verification"><span>Verification &amp; KYC</span><span aria-hidden="true">›</span></a>
+
+      <h3>Preferences</h3>
+      <a href="{% url 'dashboard:settings_notifications' %}"><span>Notifications</span><span aria-hidden="true">›</span></a>
+      <a href="{% url 'dashboard:settings' %}"><span>Financial Preferences</span><span aria-hidden="true">›</span></a>
+      <span class="profile-menu-unavailable"><span>Appearance &amp; Language</span><small>Not available yet</small></span>
+
+      <h3>Security &amp; Support</h3>
+      <a href="{% url 'users:security_settings' %}"><span>Security &amp; Privacy</span><span aria-hidden="true">›</span></a>
+      <a href="{% url 'users:security_settings' %}"><span>Help &amp; Support</span><span aria-hidden="true">Account security</span></a>
+      <span class="profile-menu-unavailable"><span>Legal &amp; About</span><small>Not available yet</small></span>
+      <form method="post" action="{% url 'logout' %}" class="profile-logout">
+        {% csrf_token %}
+        <button type="submit">Log Out</button>
+      </form>
+    </nav>
+
+    <section class="profile-details">
+      <article class="panel profile-status-card" id="verification">
+        <div class="panel-heading">
+          <div>
+            <span class="eyebrow">ACCOUNT</span>
+            <h3>{{ user.get_full_name|default:user.email }}</h3>
+            {% if user.is_identity_verified %}
+              <p class="profile-verified-label">{% include "users/verified_badge.html" with profile_user=user %} Verified Account · Knowcents member</p>
+            {% else %}
+              <p class="muted">Knowcents member</p>
+            {% endif %}
+          </div>
+          <span class="account-active-status"><span></span> {% if user.is_active %}Active{% else %}Inactive{% endif %}</span>
+        </div>
+        <div class="profile-status-row">
+          <span><strong>Identity verification</strong><small>Verification status</small></span>
+          {% if user.identity_verified_at %}
+            <strong class="profile-verified-label">{% include "users/verified_badge.html" with profile_user=user %} Completed</strong>
+          {% else %}
+            <strong class="profile-unverified-label">Not completed</strong>
+          {% endif %}
+        </div>
+        <div class="profile-status-row">
+          <span><strong>Account status</strong><small>{{ user.email }}</small></span>
+          <strong>{% if user.is_active %}Active{% else %}Inactive{% endif %}</strong>
+        </div>
+      </article>
+
+      <article class="panel profile-status-card">
+        <div class="panel-heading"><div><span class="eyebrow">SECURITY</span><h3>Keep your account protected</h3></div></div>
+        <p class="muted">Manage your password, authenticator, recovery codes, and trusted devices.</p>
+        <a class="button button-secondary" href="{% url 'users:security_settings' %}">Security &amp; Privacy</a>
+      </article>
+    </section>
+  </div>
+</section>
+{% endblock %}

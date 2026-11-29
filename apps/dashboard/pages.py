@@ -3,6 +3,7 @@ from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from math import ceil
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
@@ -20,6 +22,17 @@ from apps.categories.forms import CategoryForm
 from apps.categories.models import Category
 from apps.dashboard.forms import GoalForm, GoalProgressForm
 from apps.dashboard.models import Goal
+from apps.notifications.forms import (
+    NotificationPreferencesForm,
+    NotificationRuleForm,
+)
+from apps.notifications.models import (
+    Notification,
+    NotificationPreference,
+    NotificationRule,
+)
+from apps.notifications.rules import active_rules_for_user
+from apps.notifications.services import notify_goal_milestones
 from apps.transactions.forms import TransactionForm
 from apps.transactions.models import Transaction, TransactionTemplate
 from apps.transactions.access import transactions_for_membership
@@ -212,8 +225,18 @@ def _reporting_summary(workspace, *, membership, since=None, until=None):
     with timezone.override(ZoneInfo(workspace.timezone)):
         graph_periods = _cashflow_periods(since, until, range_transactions)
     max_amount = max(
-        (max(item["income"], item["expenses"]) for item in graph_periods),
-        default=Decimal("0.00"),
+        Decimal("0.00"),
+        max(
+            (max(item["income"], item["expenses"]) for item in graph_periods),
+            default=Decimal("0.00"),
+        ),
+    )
+    min_amount = min(
+        Decimal("0.00"),
+        min(
+            (item["expenses"] for item in graph_periods),
+            default=Decimal("0.00"),
+        ),
     )
     max_cashflow = max(
         (abs(item["cashflow"]) for item in graph_periods),
@@ -223,6 +246,123 @@ def _reporting_summary(workspace, *, membership, since=None, until=None):
         item["income_height"] = _chart_height(item["income"], max_amount)
         item["expense_height"] = _chart_height(item["expenses"], max_amount)
         item["cashflow_height"] = _chart_height(abs(item["cashflow"]), max_cashflow)
+    chart_left = 62
+    chart_right = 884
+    chart_top = 18
+    chart_bottom = 184
+    chart_height = chart_bottom - chart_top
+    chart_range = max_amount - min_amount
+    zero_y = (
+        chart_top + float(max_amount / chart_range) * chart_height
+        if chart_range
+        else chart_bottom
+    )
+    period_count = len(graph_periods)
+    label_indexes = {
+        round(index * (period_count - 1) / min(4, period_count - 1))
+        for index in range(min(5, period_count))
+    } if period_count > 1 else {0}
+    income_points = []
+    expense_points = []
+    for index, item in enumerate(graph_periods):
+        chart_x = (
+            chart_left
+            if period_count == 1
+            else chart_left + index * (chart_right - chart_left) / (period_count - 1)
+        )
+        income_ratio = (
+            float((max_amount - item["income"]) / chart_range)
+            if chart_range
+            else 1
+        )
+        expense_ratio = (
+            float((max_amount - item["expenses"]) / chart_range)
+            if chart_range
+            else 1
+        )
+        item["chart_x"] = chart_x
+        item["income_y"] = chart_top + income_ratio * chart_height
+        item["expense_y"] = chart_top + expense_ratio * chart_height
+        item["chart_label"] = item["label"] if index in label_indexes else ""
+        income_points.append((chart_x, item["income_y"]))
+        expense_points.append((chart_x, item["expense_y"]))
+    income_path = _smooth_chart_path(income_points)
+    expense_path = _smooth_chart_path(expense_points)
+    chart_gridlines = [
+        {
+            "y": chart_top + index * chart_height / 4,
+            "label_y": chart_top + index * chart_height / 4 + 4,
+            "label": (
+                f"{max_amount - chart_range * Decimal(index) / Decimal('4'):,.0f}"
+            ),
+        }
+        for index in range(5)
+    ]
+    category_amounts = {}
+    for item in range_transactions:
+        if item.kind == Transaction.Kind.EXPENSE:
+            category = item.category
+            category_name = category.name if category else "Uncategorized"
+            category_amounts[category_name] = (
+                category_amounts.get(category_name, Decimal("0.00"))
+                + item.amount_in_base
+            )
+        elif item.refund_of_id:
+            category = item.refund_of.category
+            category_name = category.name if category else "Uncategorized"
+            category_amounts[category_name] = (
+                category_amounts.get(category_name, Decimal("0.00"))
+                - item.amount_in_base
+            )
+    positive_categories = sorted(
+        (
+            (name, amount)
+            for name, amount in category_amounts.items()
+            if amount > 0
+        ),
+        key=lambda row: row[1],
+        reverse=True,
+    )
+    positive_expense_total = sum(
+        (amount for _, amount in positive_categories),
+        Decimal("0.00"),
+    )
+    max_category_amount = positive_categories[0][1] if positive_categories else Decimal("0.00")
+    top_expense_categories = [
+        {
+            "name": name,
+            "amount": amount,
+            "percent": (amount / positive_expense_total * 100).quantize(Decimal("0.1")),
+            "width": _chart_height(amount, max_category_amount),
+        }
+        for name, amount in positive_categories[:5]
+    ]
+    overview_insights = []
+    if income > 0 and expenses > income:
+        overview_insights.append(
+            {
+                "kind": "warning",
+                "title": "Spending is above income",
+                "text": f"Spending exceeded income by {expenses - income:.2f} {workspace.base_currency} in this period.",
+            }
+        )
+    elif income > expenses and income > 0:
+        overview_insights.append(
+            {
+                "kind": "positive",
+                "title": "Positive cashflow",
+                "text": f"You kept {income - expenses:.2f} {workspace.base_currency} after recorded spending.",
+            }
+        )
+    if top_expense_categories:
+        top_category = top_expense_categories[0]
+        overview_insights.append(
+            {
+                "kind": "notice",
+                "title": f"Top category: {top_category['name']}",
+                "text": f"{top_category['percent']}% of net spending is in this category.",
+            }
+        )
     return {
         "net_worth": net_worth,
         "available_cash": available_cash - short_term_debt,
@@ -238,7 +378,15 @@ def _reporting_summary(workspace, *, membership, since=None, until=None):
         "transactions": transactions,
         "range_transactions": range_transactions,
         "graph_periods": graph_periods,
+        "income_chart_path": income_path,
+        "expense_chart_path": expense_path,
+        "income_chart_area": _chart_area_path(income_path, income_points, zero_y),
+        "expense_chart_area": _chart_area_path(expense_path, expense_points, zero_y),
+        "chart_gridlines": chart_gridlines,
+        "net_cashflow": income - expenses,
         "recent_transactions": transactions[:8],
+        "top_expense_categories": top_expense_categories,
+        "overview_insights": overview_insights,
     }
 
 
@@ -246,6 +394,52 @@ def _chart_height(value, maximum):
     if value <= 0 or maximum <= 0:
         return 0
     return max(3, round(value / maximum * 100))
+
+
+def _smooth_chart_path(points):
+    if not points:
+        return ""
+    first_x, first_y = points[0]
+    path = f"M {first_x:.2f},{first_y:.2f}"
+    if len(points) == 1:
+        return path
+    for index in range(len(points) - 1):
+        previous = points[index - 1] if index else points[index]
+        start = points[index]
+        end = points[index + 1]
+        following = points[index + 2] if index + 2 < len(points) else end
+        control_one = (
+            start[0] + (end[0] - previous[0]) / 6,
+            start[1] + (end[1] - previous[1]) / 6,
+        )
+        control_two = (
+            end[0] - (following[0] - start[0]) / 6,
+            end[1] - (following[1] - start[1]) / 6,
+        )
+        lower_y = min(start[1], end[1])
+        upper_y = max(start[1], end[1])
+        control_one = (
+            control_one[0],
+            min(upper_y, max(lower_y, control_one[1])),
+        )
+        control_two = (
+            control_two[0],
+            min(upper_y, max(lower_y, control_two[1])),
+        )
+        path += (
+            f" C {control_one[0]:.2f},{control_one[1]:.2f}"
+            f" {control_two[0]:.2f},{control_two[1]:.2f}"
+            f" {end[0]:.2f},{end[1]:.2f}"
+        )
+    return path
+
+
+def _chart_area_path(line_path, points, baseline):
+    if not points:
+        return ""
+    first_x = points[0][0]
+    last_x = points[-1][0]
+    return f"{line_path} L {last_x:.2f},{baseline:.2f} L {first_x:.2f},{baseline:.2f} Z"
 
 
 def _cashflow_periods(since, until, transactions):
@@ -514,6 +708,174 @@ def activity(request):
             "accessible_account_ids": {
                 str(account_id) for account_id in accessible_account_ids
             },
+        },
+    )
+
+
+@login_required
+def search(request):
+    membership = _active_membership(request)
+    query = request.GET.get("q", "").strip()[:100]
+    groups = []
+    if membership and query:
+        page_links = (
+            ("Home", "dashboard:home_cards"),
+            ("Overview", "dashboard:overview"),
+            ("Transaction history", "dashboard:transaction_history"),
+            ("Accounts", "dashboard:accounts"),
+            ("Reports", "dashboard:reports"),
+            ("Bills & payments", "dashboard:bills_payments"),
+            ("Goals", "dashboard:goals"),
+            ("More", "dashboard:more"),
+            ("Settings", "dashboard:settings"),
+        )
+        page_results = [
+            {"title": label, "subtitle": "App page", "url": reverse(url_name)}
+            for label, url_name in page_links
+            if query.casefold() in label.casefold()
+        ]
+        if query.casefold() in membership.workspace.name.casefold():
+            page_results.append(
+                {
+                    "title": membership.workspace.name,
+                    "subtitle": "Active workspace",
+                    "url": reverse("dashboard:settings"),
+                }
+            )
+        groups.append({"name": "Pages and workspace", "results": page_results})
+
+        accessible_accounts = accounts_for_membership(membership)
+        accessible_account_ids = set(
+            accessible_accounts.values_list("pk", flat=True)
+        )
+        account_results = [
+            {
+                "title": account.name,
+                "subtitle": (
+                    f"{account.get_account_type_display()} · {account.currency}"
+                ),
+                "url": reverse(
+                    "dashboard:account_detail",
+                    kwargs={"account_id": account.pk},
+                ),
+            }
+            for account in accessible_accounts.filter(
+                Q(name__icontains=query)
+                | Q(account_type__icontains=query)
+                | Q(currency__icontains=query)
+            )[:10]
+        ]
+        groups.append({"name": "Accounts", "results": account_results})
+
+        transaction_query = (
+            Q(description__icontains=query)
+            | Q(kind__icontains=query)
+            | Q(category__name__icontains=query)
+            | (
+                Q(account_id__in=accessible_account_ids)
+                & Q(account__name__icontains=query)
+            )
+            | (
+                Q(destination_account_id__in=accessible_account_ids)
+                & Q(destination_account__name__icontains=query)
+            )
+        )
+        transaction_results = []
+        for item in transactions_for_membership(membership).filter(
+            transaction_query
+        ).select_related(
+            "account",
+            "destination_account",
+            "category",
+        )[:10]:
+            account_names = []
+            if item.account_id in accessible_account_ids:
+                account_names.append(item.account.name)
+            else:
+                account_names.append("Private account")
+            if item.destination_account_id:
+                if item.destination_account_id in accessible_account_ids:
+                    account_names.append(item.destination_account.name)
+                else:
+                    account_names.append("Private account")
+            subtitle_parts = [
+                item.get_kind_display(),
+                timezone.localtime(
+                    item.occurred_at,
+                    ZoneInfo(membership.workspace.timezone),
+                ).strftime("%b %-d, %Y"),
+                " · ".join(account_names),
+            ]
+            if item.category:
+                subtitle_parts.append(item.category.name)
+            transaction_results.append(
+                {
+                    "title": item.description or item.get_kind_display(),
+                    "subtitle": " · ".join(subtitle_parts),
+                    "url": (
+                        f"{reverse('dashboard:transaction_history')}?"
+                        f"{urlencode({'q': item.description or query})}"
+                    ),
+                }
+            )
+        groups.append({"name": "Transactions", "results": transaction_results})
+
+        categories = Category.objects.filter(workspace=membership.workspace).filter(
+            Q(name__icontains=query)
+            | Q(group__icontains=query)
+            | Q(kind__icontains=query)
+        )
+        groups.append(
+            {
+                "name": "Categories",
+                "results": [
+                    {
+                        "title": category.name,
+                        "subtitle": (
+                            f"{category.group} · {category.get_kind_display()}"
+                            if category.group
+                            else category.get_kind_display()
+                        ),
+                        "url": reverse("dashboard:categories"),
+                    }
+                    for category in categories[:10]
+                ],
+            }
+        )
+
+        goals = Goal.objects.filter(
+            workspace=membership.workspace,
+            created_by=request.user,
+        ).filter(
+            Q(name__icontains=query) | Q(category__icontains=query)
+        )
+        groups.append(
+            {
+                "name": "Your goals",
+                "results": [
+                    {
+                        "title": goal.name,
+                        "subtitle": (
+                            f"{goal.get_category_display()} · "
+                            f"{goal.progress_percent}% complete"
+                        ),
+                        "url": reverse("dashboard:goals"),
+                    }
+                    for goal in goals[:10]
+                ],
+            }
+        )
+
+    result_count = sum(len(group["results"]) for group in groups)
+    return render(
+        request,
+        "dashboard/search.html",
+        {
+            "membership": membership,
+            "query": query,
+            "groups": groups,
+            "result_count": result_count,
+            "active_nav": "overview",
         },
     )
 
@@ -1368,7 +1730,7 @@ def export_reports_csv(request):
         report_type = "summary"
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = (
-        f'attachment; filename="pocketfinance-{report_type}-report.csv"'
+        f'attachment; filename="knowcents-{report_type}-report.csv"'
     )
     writer = csv.writer(response)
     summary = context["summary"]
@@ -1488,6 +1850,7 @@ def goals(request):
                         for item in errors:
                             messages.error(request, str(item))
                 else:
+                    notify_goal_milestones(goal, previous)
                     if previous < 75 <= goal.progress_percent < 100:
                         messages.success(
                             request,
@@ -1522,6 +1885,7 @@ def goals(request):
                             else:
                                 goal_form.add_error(None, item)
                 else:
+                    notify_goal_milestones(goal, 0)
                     if goal.achieved:
                         messages.success(
                             request,
@@ -1699,6 +2063,83 @@ def settings(request):
         {
             "membership": membership,
             "settings_form": form,
+            "timezone_options": WorkspaceSettingsForm.timezone_options(),
+            "active_nav": "settings",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def settings_notifications(request):
+    membership = _active_membership(request)
+    if not membership:
+        return redirect("dashboard:settings")
+
+    existing = {
+        preference.category: preference.enabled
+        for preference in NotificationPreference.objects.filter(user=request.user)
+    }
+    enabled_categories = [
+        category
+        for category, _ in Notification.Category.choices
+        if existing.get(category, True)
+    ]
+    rules = active_rules_for_user(request.user, membership.workspace)
+    accounts = accounts_for_membership(membership)
+
+    if request.method == "POST" and request.POST.get("action") == "delete_rule":
+        NotificationRule.objects.filter(
+            pk=request.POST.get("rule_id"),
+            user=request.user,
+            workspace=membership.workspace,
+        ).delete()
+        messages.success(request, "Alert rule removed.")
+        return redirect("dashboard:settings_notifications")
+
+    if request.method == "POST" and request.POST.get("action") == "save_rule":
+        rule_form = NotificationRuleForm(request.POST, accounts=accounts)
+        preferences_form = NotificationPreferencesForm(
+            initial={"categories": enabled_categories}
+        )
+        if rule_form.is_valid():
+            rule = rule_form.save(commit=False)
+            rule.user = request.user
+            rule.workspace = membership.workspace
+            rule.save()
+            messages.success(request, "Financial alert rule saved.")
+            return redirect("dashboard:settings_notifications")
+    else:
+        rule_form = NotificationRuleForm(accounts=accounts)
+        preferences_form = NotificationPreferencesForm(
+            initial={"categories": enabled_categories}
+        )
+
+    if (
+        request.method == "POST"
+        and request.POST.get("action") == "save_preferences"
+    ):
+        preferences_form = NotificationPreferencesForm(request.POST)
+        rule_form = NotificationRuleForm(accounts=accounts)
+        if preferences_form.is_valid():
+            selected = set(preferences_form.cleaned_data["categories"])
+            for category, _ in Notification.Category.choices:
+                NotificationPreference.objects.update_or_create(
+                    user=request.user,
+                    category=category,
+                    defaults={"enabled": category in selected},
+                )
+            messages.success(request, "Notification preferences saved.")
+            return redirect("dashboard:settings_notifications")
+
+    return render(
+        request,
+        "dashboard/settings_notifications.html",
+        {
+            "membership": membership,
+            "preferences_form": preferences_form,
+            "rule_form": rule_form,
+            "rules": rules,
             "active_nav": "settings",
         },
     )

@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Security settings · Knowcents{% endblock %}
+{% block page_heading %}Settings{% endblock %}
+{% block content %}
+<section class="page-intro">
+  <div>
+    <h2>Security</h2>
+    <p class="muted">Protect your Knowcents account and manage trusted devices.</p>
+  </div>
+</section>
+<nav class="settings-tabs" aria-label="Settings sections">
+  {% if user.is_authenticated %}<a class="settings-tab" href="{% url 'users:profile' %}">Profile</a>{% endif %}
+  {% if membership and membership.role == "owner" %}
+    <a class="settings-tab" href="{% url 'dashboard:settings' %}">Workspace</a>
+  {% endif %}
+  {% if membership %}
+    <a class="settings-tab" href="{% url 'dashboard:settings_accounts' %}">Account management</a>
+    <a class="settings-tab" href="{% url 'dashboard:settings_notifications' %}">Notifications</a>
+  {% endif %}
+  <a class="settings-tab active" href="{% url 'users:security_settings' %}">Security</a>
+</nav>
+
+<section class="security-settings-grid">
+  <article class="panel security-settings-panel">
+    <div class="panel-heading">
+      <div>
+        <span class="eyebrow">SIGN-IN PROTECTION</span>
+        <h3>Authenticator two-step verification</h3>
+      </div>
+      <span class="status-pill">{% if mfa_enabled %}Enabled{% else %}Not enabled{% endif %}</span>
+    </div>
+    {% if mfa_enabled %}
+      <p class="muted">A code from your authenticator is required after your password unless you use a trusted device.</p>
+      <p class="field-help">{{ unused_recovery_codes }} unused recovery code{{ unused_recovery_codes|pluralize }} remaining. Each can be used once.</p>
+      <h4>Trusted devices</h4>
+      <p class="muted">No device limit is configured yet. A per-account device limit can be added later.</p>
+      <div class="trusted-device-list">
+        {% for device in trusted_devices %}
+          <div class="trusted-device-row">
+            <span>
+              <strong>{{ device.name|default:"Trusted device" }}</strong>
+              <small>Last used {{ device.last_used_at|date:"M j, Y H:i" }} · Expires {{ device.expires_at|date:"M j, Y" }}</small>
+            </span>
+            <form method="post" action="{% url 'users:revoke_trusted_device' device.pk %}">
+              {% csrf_token %}
+              <button class="button button-secondary" type="submit">Remove</button>
+            </form>
+          </div>
+        {% empty %}
+          <p class="muted">No trusted devices. You can trust a device after verifying a sign-in.</p>
+        {% endfor %}
+      </div>
+      {% if trusted_devices %}
+        <form method="post" action="{% url 'users:security_settings' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="revoke_all">
+          <button class="button button-secondary" type="submit">Remove all trusted devices</button>
+        </form>
+      {% endif %}
+      <hr>
+      <h4>Turn off two-step verification</h4>
+      <p class="muted">Confirm your password and an authenticator or unused recovery code.</p>
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="disable">
+        {{ form.non_field_errors }}
+        {% for field in form %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {{ field.errors }}
+        {% endfor %}
+        <button class="button button-secondary" type="submit">Disable two-step verification</button>
+      </form>
+    {% elif setup_secret %}
+      <p class="muted">Scan this QR code with an authenticator app, or enter the key manually.</p>
+      <img class="authenticator-qr" src="{{ qr_data_uri }}" alt="Authenticator setup QR code">
+      <p><strong>Setup key</strong></p>
+      <code class="authenticator-secret">{{ setup_secret }}</code>
+      <p class="field-help">Add it as a time-based one-time password (TOTP) account.</p>
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm_setup">
+        {{ form.non_field_errors }}
+        {% for field in form %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {{ field.errors }}
+        {% endfor %}
+        <button class="button button-primary" type="submit">Verify and enable</button>
+      </form>
+      <form method="post" class="security-cancel-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="cancel_setup">
+        <button class="button button-secondary" type="submit">Cancel setup</button>
+      </form>
+    {% else %}
+      <p class="muted">Use an authenticator app for a rotating sign-in code. Recovery codes will be provided during setup.</p>
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="begin_setup">
+        {{ form.non_field_errors }}
+        {% for field in form %}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {{ field.errors }}
+        {% endfor %}
+        <button class="button button-primary" type="submit">Set up authenticator</button>
+      </form>
+    {% endif %}
+    <hr>
+    <h3>Password</h3>
+    <p class="muted">Update your password or request a reset email if you can’t sign in.</p>
+    <a class="button button-secondary" href="{% url 'password_change' %}">Change password</a>
+    <a class="button button-secondary" href="{% url 'password_reset' %}">Forgot password?</a>
+  </article>
+
+  {% if recovery_codes %}
+    <article class="panel security-settings-panel recovery-codes-panel" role="status">
+      <h3>Save your recovery codes</h3>
+      <p class="muted">Each code works once. Store them somewhere private; they cannot be shown again.</p>
+      <ul class="recovery-code-list">
+        {% for code in recovery_codes %}<li><code>{{ code }}</code></li>{% endfor %}
+      </ul>
+    </article>
+  {% endif %}
+</section>
+{% endblock %}

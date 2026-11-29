@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Sign in · PocketFinance{% endblock %}
+{% load static %}
+{% block title %}Sign in · Knowcents{% endblock %}
 {% block content %}
 <section class="auth-card">
   <a class="brand auth-brand" href="{% url 'login' %}">
-    <span class="brand-mark">P</span><span>PocketFinance</span>
+    <span class="brand-mark" aria-hidden="true"><img src="{% static 'icons/knowcents.svg' %}" alt="" width="36" height="36"></span><span class="brand-text"><strong>Know<em>cents</em></strong><small>LEARN • PLAN • GROW</small></span>
   </a>
   <h1>Welcome back</h1>
   <p class="muted">Sign in to your financial workspace.</p>
@@ -18,6 +19,7 @@
     {{ form.password.errors }}
     <button class="button button-primary" type="submit">Sign in</button>
   </form>
-  <p class="auth-switch">New to PocketFinance? <a href="{% url 'register' %}">Create an account</a></p>
+  <p class="auth-switch"><a href="{% url 'password_reset' %}">Forgot your password?</a></p>
+  <p class="auth-switch">New to Knowcents? <a href="{% url 'register' %}">Create an account</a></p>
 </section>
 {% endblock %}

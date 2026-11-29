@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Notification settings · Knowcents{% endblock %}
+{% block page_heading %}Settings{% endblock %}
+{% block content %}
+<section class="page-intro notification-intro">
+  <div>
+    <h2>Notification settings</h2>
+    <p class="muted">Choose which in-app updates you receive and set personal financial alert limits.</p>
+  </div>
+  <a class="button button-secondary" href="{% url 'notifications:center' %}">Open notifications</a>
+</section>
+<nav class="settings-tabs" aria-label="Settings sections">
+  <a class="settings-tab" href="{% url 'users:profile' %}">Profile</a>
+  <a class="settings-tab" href="{% url 'dashboard:settings' %}">Workspace</a>
+  <a class="settings-tab" href="{% url 'dashboard:settings_accounts' %}">Account management</a>
+  <a class="settings-tab active" href="{% url 'dashboard:settings_notifications' %}">Notifications</a>
+  <a class="settings-tab" href="{% url 'users:security_settings' %}">Security</a>
+</nav>
+
+<section class="notification-preferences-grid">
+  <article class="panel notification-preferences-panel">
+    <div class="panel-heading">
+      <div><span class="eyebrow">CATEGORIES</span><h3>In-app notification types</h3></div>
+    </div>
+    <p class="muted notification-preferences-help">These preferences are personal. External email, SMS, and push delivery are not enabled yet.</p>
+    <form method="post" class="notification-preferences-form" data-notification-action>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_preferences">
+      {% for choice in preferences_form.categories %}
+        <label class="notification-preference-row">
+          <span><strong>{{ choice.choice_label }}</strong><small>In-app alerts and activity in this category</small></span>
+          {{ choice.tag }}
+        </label>
+      {% endfor %}
+      {{ preferences_form.categories.errors }}
+      <button class="button button-primary" type="submit">Save preferences</button>
+    </form>
+  </article>
+
+  <article class="panel notification-preferences-panel">
+    <div class="panel-heading">
+      <div><span class="eyebrow">Personal rules</span><h3>Financial alerts</h3></div>
+    </div>
+    <p class="muted notification-preferences-help">Set limits in {{ membership.workspace.base_currency }}. Account alerts follow your current account access.</p>
+    {% if rule_form %}
+      <form method="post" class="notification-rule-form" data-notification-action>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_rule">
+        {{ rule_form.non_field_errors }}
+        {% for field in rule_form %}
+          <div class="form-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.name == "threshold" %}<small class="field-help">Currency: {{ membership.workspace.base_currency }}</small>{% endif %}
+            {{ field.errors }}
+          </div>
+        {% endfor %}
+        <button class="button button-primary" type="submit">Add alert rule</button>
+      </form>
+    {% else %}
+      <p class="muted">Create a workspace and account before adding financial alert rules.</p>
+    {% endif %}
+    <div class="notification-rule-list">
+      {% for rule in rules %}
+        <div class="notification-rule-row">
+          <span>
+            <strong>{{ rule.get_kind_display }}</strong>
+            <small>{% if rule.account %}{{ rule.account.name }} · {% endif %}{{ rule.threshold|floatformat:2 }} {{ membership.workspace.base_currency }}</small>
+          </span>
+          <form method="post" data-notification-action>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_rule">
+            <input type="hidden" name="rule_id" value="{{ rule.pk }}">
+            <button class="notification-mark-read" type="submit">Remove</button>
+          </form>
+        </div>
+      {% empty %}
+        <p class="muted small">No personal threshold rules yet.</p>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+<script src="{% static 'js/notifications.js' %}" defer></script>
+{% endblock %}

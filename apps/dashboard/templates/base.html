@@ -4,9 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#13243a">
+  <meta name="theme-color" content="#061329">
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
-  <title>{% block title %}PocketFinance{% endblock %}</title>
+  <title>{% block title %}Knowcents{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'js/main.js' %}" defer></script>
 </head>
@@ -16,13 +16,36 @@
     {% if user.is_authenticated %}
     <aside class="sidebar">
       <a class="brand" href="{% url 'dashboard:home' %}">
-        <span class="brand-mark">P</span>
-        <span>PocketFinance</span>
+        <span class="brand-mark" aria-hidden="true"><img src="{% static 'icons/knowcents.svg' %}" alt="" width="36" height="36"></span>
+        <span class="brand-text"><strong>Know<em>cents</em></strong><small>LEARN • PLAN • GROW</small></span>
+      </a>
+      <a class="sidebar-profile" href="{% url 'users:profile' %}">
+        <span class="sidebar-avatar-wrap">
+          {% if user.profile_image %}
+            <img class="sidebar-avatar" src="{% url 'users:profile_image' %}" alt="">
+          {% else %}
+            <span class="sidebar-avatar sidebar-avatar-placeholder">{{ user.first_name|default:user.email|slice:":1"|upper }}</span>
+          {% endif %}
+          {% if user.is_identity_verified %}
+            <span class="verified-avatar-check" aria-label="Verified account">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.3 8.2 3 3 6.4-6.5"/></svg>
+            </span>
+          {% endif %}
+        </span>
+        <span class="sidebar-profile-copy">
+          <strong>{{ user.get_full_name|default:user.email }}</strong>
+          <small>{{ user.email }}</small>
+          {% if user.is_identity_verified %}
+            <span class="sidebar-verified-status">{% include "users/verified_badge.html" with profile_user=user %} Verified account</span>
+          {% else %}
+            <span class="sidebar-account-status">Account active</span>
+          {% endif %}
+        </span>
       </a>
       <div class="workspace-switcher">
-        <span class="muted small">WORKSPACE</span>
+        <span class="workspace-label">ACTIVE WORKSPACE</span>
         {% if workspace_memberships %}
-        <form method="post" action="{% url 'dashboard:switch_workspace' %}">
+        <form class="workspace-form" method="post" action="{% url 'dashboard:switch_workspace' %}">
           {% csrf_token %}
           <label class="sr-only" for="workspace-select">Choose workspace</label>
           <select id="workspace-select" name="workspace_id">
@@ -32,32 +55,25 @@
               </option>
             {% endfor %}
           </select>
-          <button class="switch-button" type="submit">Switch</button>
+          <button class="switch-button" type="submit" aria-label="Switch workspace">↻</button>
         </form>
         {% else %}
           <strong>No workspace yet</strong>
         {% endif %}
       </div>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="nav-link {% if active_nav == 'home_cards' %}active{% endif %}" href="{% url 'dashboard:home_cards' %}">⌂ <span>Home</span></a>
-        <a class="nav-link {% if active_nav == 'overview' %}active{% endif %}" href="{% url 'dashboard:overview' %}">◉ <span>Overview</span></a>
-        <a class="nav-link {% if active_nav == 'activity' %}active{% endif %}" href="{% url 'dashboard:transaction_history' %}">↔ <span>Transaction history</span></a>
-        <a class="nav-link {% if active_nav == 'accounts' %}active{% endif %}" href="{% url 'dashboard:accounts' %}">▣ <span>Accounts</span></a>
-        <a class="nav-link {% if active_nav == 'reports' %}active{% endif %}" href="{% url 'dashboard:reports' %}">◉ <span>Reports</span></a>
-        <a class="nav-link {% if active_nav == 'bills' %}active{% endif %}" href="{% url 'dashboard:bills_payments' %}">▤ <span>Bills &amp; payments</span></a>
-        <a class="nav-link {% if active_nav == 'goals' %}active{% endif %}" href="{% url 'dashboard:goals' %}">◎ <span>Goals</span></a>
-        <a class="nav-link {% if active_nav == 'more' %}active{% endif %}" href="{% url 'dashboard:more' %}">⋯ <span>More</span></a>
-        <a class="nav-link {% if active_nav == 'settings' %}active{% endif %}" href="{% url 'dashboard:settings' %}">⚙ <span>Settings</span></a>
+        <a class="nav-link {% if active_nav == 'home_cards' %}active{% endif %}" href="{% url 'dashboard:home_cards' %}"{% if active_nav == 'home_cards' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⌂</span><span>Home</span></a>
+        <a class="nav-link {% if active_nav == 'overview' %}active{% endif %}" href="{% url 'dashboard:overview' %}"{% if active_nav == 'overview' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">◉</span><span>Overview</span></a>
+        <a class="nav-link {% if active_nav == 'activity' %}active{% endif %}" href="{% url 'dashboard:transaction_history' %}"{% if active_nav == 'activity' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">↔</span><span>Transaction history</span></a>
+        <a class="nav-link {% if active_nav == 'accounts' %}active{% endif %}" href="{% url 'dashboard:accounts' %}"{% if active_nav == 'accounts' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▣</span><span>Accounts</span></a>
+        <a class="nav-link {% if active_nav == 'reports' %}active{% endif %}" href="{% url 'dashboard:reports' %}"{% if active_nav == 'reports' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">◉</span><span>Reports</span></a>
+        <a class="nav-link {% if active_nav == 'bills' %}active{% endif %}" href="{% url 'dashboard:bills_payments' %}"{% if active_nav == 'bills' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▤</span><span>Bills &amp; payments</span></a>
+        <a class="nav-link {% if active_nav == 'goals' %}active{% endif %}" href="{% url 'dashboard:goals' %}"{% if active_nav == 'goals' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">◎</span><span>Goals</span></a>
+        <a class="nav-link {% if active_nav == 'more' %}active{% endif %}" href="{% url 'dashboard:more' %}"{% if active_nav == 'more' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⋯</span><span>More</span></a>
+        <a class="nav-link {% if active_nav == 'settings' %}active{% endif %}" href="{% url 'dashboard:settings' %}"{% if active_nav == 'settings' %} aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⚙</span><span>Settings</span></a>
       </nav>
-      <a class="button button-sidebar" href="{% url 'workspaces:create' %}">＋ New shared workspace</a>
+      <a class="workspace-create-link" href="{% url 'workspaces:create' %}"><span aria-hidden="true">＋</span> New shared workspace</a>
       <div class="sidebar-bottom">
-        <div class="user-chip">
-          <span class="avatar">{{ user.first_name|default:user.email|slice:":1"|upper }}</span>
-          <span class="user-chip-text">
-            <strong>{{ user.get_full_name|default:user.email }}</strong>
-            <small>{{ user.email }}</small>
-          </span>
-        </div>
         <form method="post" action="{% url 'logout' %}">
           {% csrf_token %}
           <button class="logout-button" type="submit">Sign out</button>
@@ -74,6 +90,11 @@
           <h1>{% block page_heading %}Overview{% endblock %}</h1>
         </div>
         <div class="topbar-right">
+          <a class="notification-bell" href="{% url 'notifications:center' %}" aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
+            <span>Notifications</span>
+            {% if unread_notification_count %}<span class="notification-badge">{% if unread_notification_count > 99 %}99+{% else %}{{ unread_notification_count }}{% endif %}</span>{% endif %}
+          </a>
           <span class="status-pill"><span class="status-dot"></span> Private and secure</span>
           <span id="network-status" class="field-help" role="status">Online</span>
           <span class="field-help">Local time · {{ user.timezone }}</span>

@@ -208,7 +208,7 @@ Important architectural decision: The double-entry ledger will be the single sou
 This ensures accurate accounting and prevents problems such as counting credit-card repayments or transfers as additional expenses.
 
 6. Offline and automation functionality
-PocketFinance should work even without internet access.
+Knowcents should work even without internet access.
 
 The process will be:
 
@@ -344,3 +344,86 @@ refund-only categories do not create negative chart widths.
 
 Reports can be downloaded as CSV in summary, expense, income, savings/goals,
 and transaction formats. PDF and XLSX downloads are not currently available.
+
+The Overview uses a responsive navy navigation shell with compact text links
+and a minimal active indicator, a clear workspace switcher,
+available-balance hero card, short-/long-term debt summary, and period income
+and expense cards. Its combined cashflow chart compares income and expenses
+across the selected date range in a smooth, server-rendered line/area graph,
+with top spending categories, concise insights, recent transactions, and
+upcoming-payment planning shortcuts. Sidebar navigation controls use a compact
+desktop layout while remaining touch-friendly on mobile. Home retains the Net
+worth, Income this month, and Expenses this month cards.
+
+Workspace settings offer browser-native suggestions for valid IANA reporting
+timezones while retaining server-side timezone validation. The Overview search
+can find accessible account names and types, transaction descriptions/kinds/
+categories, workspace categories, the signed-in user's own goals, the active
+workspace name, and app pages. Search results respect account-sharing grants;
+private account names and other members' goals are not indexed for the user.
+
+## In-app notifications
+
+The notifications app defines event types for financial alerts, bill reminders,
+transactions, budgets, savings goals, insights, workspace collaboration,
+recurring transactions, security, and synchronization. The in-app centre has
+an unread badge, category filters, mark-read actions, and per-category
+preferences. Implemented triggers currently cover recorded transactions,
+goal milestones at 25%, 50%, 75%, and 100%, user-defined large-transaction
+alerts, and account-specific low-balance threshold crossings.
+
+Account-linked notifications are sent only to users with an explicit grant to
+the relevant account, and the centre rechecks current grants before showing
+them. Workspace membership alone does not grant account notification access.
+Scheduled-notification publishing has a helper but no scheduler is configured.
+Bill reminders, budget and insight triggers, security and sync events, and
+external email, SMS, or push delivery are future work.
+
+Settings integration: Notifications is a dedicated Settings tab alongside
+Workspace and Account management. Category preferences are personal for each
+workspace member, while financial alert rules respect account access grants.
+
+## Password recovery and account security
+
+Users can request a password reset email from the sign-in page. The response is
+generic for known and unknown addresses, reset links expire after one hour, and
+resetting a password revokes all trusted devices. Users can also change their
+password while signed in.
+
+The Security Settings tab provides optional authenticator-app TOTP two-step
+verification. Enrollment uses a QR code or manual key and provides ten
+single-use recovery codes. TOTP codes cannot be reused, and verification is
+limited to ten failures per account and client address per 15-minute window.
+Trusted devices bypass the authenticator step after password verification for
+30 days; users can revoke devices individually or all at once. Device tokens
+are stored hashed. Device counts are not capped yet; a configurable per-account
+limit is planned for later.
+
+Development sends reset emails to the console. Production must configure the
+`DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`,
+`DJANGO_DEFAULT_FROM_EMAIL`, and related SMTP environment variables. Authenticator
+secrets are encrypted at rest. Set `DJANGO_MFA_ENCRYPTION_KEY` to a generated
+Fernet key and keep it backed up; if omitted, the key is derived from
+`DJANGO_SECRET_KEY`, and rotating that key without re-encrypting enrolled
+secrets prevents verification.
+
+## Profile and identity status
+
+The Profile page lets users change their first and last name and upload a
+JPG/JPEG, PNG, or WebP profile photo up to 5 MB. Email is read-only until an
+email-change verification flow is implemented. Profile navigation links to
+current account, notification, finance, and security settings; features that
+are not implemented are marked unavailable.
+
+Identity verification is not currently self-service. Accounts are unverified
+by default; a staff administrator records the verification timestamp only
+after checks are completed. The signed-in user's compact identity card appears
+at the top of the sidebar, with a green verified tick and status only when the
+staff-controlled verification timestamp exists.
+
+Profile photos are stored outside public `MEDIA_ROOT` in
+`DJANGO_PRIVATE_PROFILE_ROOT` (default: `private-profile-media/`) and served
+only through the authenticated `/profile/image/` endpoint for the signed-in
+user. Configure persistent private storage for production; do not expose this
+directory through a static or media server. The profile editor can replace or
+clear the current photo without generating a public image URL.

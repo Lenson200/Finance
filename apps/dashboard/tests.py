@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, AccountAccess
 from apps.categories.models import Category
 from apps.dashboard.models import Goal
 from apps.transactions.models import Transaction, TransactionTemplate
@@ -244,6 +244,9 @@ class DashboardPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<script src="/static/js/main.js" defer></script>')
         self.assertNotContains(response, "<script>\n")
+        self.assertEqual(response.content.count(b'class="nav-link '), 9)
+        self.assertContains(response, 'class="nav-symbol" aria-hidden="true"')
+        self.assertContains(response, 'aria-current="page"')
         for destination in (
             "Home",
             "Overview",
@@ -273,11 +276,91 @@ class DashboardPageTests(TestCase):
             "/categories/",
             "/settings/",
             "/settings/accounts/",
+            "/settings/notifications/",
+            "/settings/security/",
+            "/profile/",
             "/bills-payments/",
             "/service-worker.js",
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
+
+    def test_workspace_timezone_settings_suggest_known_timezones(self):
+        response = self.client.get("/settings/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'list="workspace-timezone-options"')
+        self.assertContains(response, 'id="workspace-timezone-options"')
+        self.assertContains(response, '<option value="Asia/Qatar">')
+        self.assertContains(response, '<option value="America/New_York">')
+        self.assertContains(response, "Start typing a timezone region or city")
+
+    def test_global_search_finds_accessible_finance_records_and_pages(self):
+        account = Account.objects.create(
+            workspace=self.personal,
+            name="Holiday wallet",
+            account_type=Account.AccountType.BANK,
+            currency=self.personal.base_currency,
+        )
+        category = Category.objects.create(
+            workspace=self.personal,
+            name="Holiday",
+            kind=Category.Kind.EXPENSE,
+        )
+        Transaction.objects.create(
+            account=account,
+            category=category,
+            kind=Transaction.Kind.EXPENSE,
+            amount="45.00",
+            description="Holiday flight",
+        )
+        Goal.objects.create(
+            workspace=self.personal,
+            created_by=self.user,
+            name="Holiday fund",
+            category=Goal.Category.TRAVEL,
+            target_amount="1000.00",
+        )
+
+        response = self.client.get("/search/", {"q": "Holiday"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Holiday wallet")
+        self.assertContains(response, "Holiday flight")
+        self.assertContains(response, "Holiday fund")
+        self.assertContains(response, "Categories")
+        self.assertContains(response, "Overview")
+        self.assertEqual(response.context["result_count"], 4)
+
+    def test_global_search_does_not_reveal_unshared_accounts(self):
+        secret_account = Account.objects.create(
+            workspace=self.personal,
+            name="Secret reserve",
+            account_type=Account.AccountType.SAVINGS,
+            currency=self.personal.base_currency,
+        )
+        member = get_user_model().objects.create_user(
+            email="search-member@example.com",
+            password="Strong-password-493!",
+        )
+        membership = Membership.objects.create(
+            workspace=self.personal,
+            user=member,
+            role=Membership.Role.MEMBER,
+        )
+        self.assertFalse(
+            AccountAccess.objects.filter(
+                account=secret_account,
+                membership=membership,
+            ).exists()
+        )
+        self.client.force_login(member)
+
+        response = self.client.get("/search/", {"q": "Secret reserve"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result_count"], 0)
+        self.assertNotContains(response, f'href="/accounts/{secret_account.pk}/"')
 
     def test_expense_entry_exposes_intention_options(self):
         response = self.client.get("/activity/new/?kind=expense")
@@ -512,7 +595,8 @@ class DashboardPageTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Service-Worker-Allowed"], "/")
-        self.assertContains(response, "pocketfinance-transactions")
+        self.assertContains(response, "knowcents-transactions")
+        self.assertContains(response, "knowcents-shell-v8")
 
     def test_quick_expense_posts_to_the_ledger(self):
         account = Account.objects.create(
@@ -1017,9 +1101,68 @@ class DashboardPageTests(TestCase):
 
         self.assertEqual(response.context["reporting_summary"]["expenses"], Decimal("20.00"))
         self.assertEqual(response.context["reporting_summary"]["income"], Decimal("0.00"))
-        self.assertContains(response, "Income graph for selected date range")
-        self.assertContains(response, "Spending graph for selected date range")
-        self.assertContains(response, "Cashflow graph for selected date range")
+        self.assertContains(response, "Smooth line chart comparing income and spending")
+        self.assertContains(response, "Income vs. spending")
+        self.assertContains(response, "Top categories")
+        self.assertContains(response, "SMART INSIGHTS")
+        self.assertContains(response, 'action="/search/"')
+        self.assertContains(response, "Search accounts, transactions, categories, goals...")
+        self.assertEqual(
+            response.context["reporting_summary"]["top_expense_categories"][0]["name"],
+            "Groceries",
+        )
+        self.assertEqual(
+            response.context["reporting_summary"]["overview_insights"][0]["kind"],
+            "notice",
+        )
+        self.assertEqual(
+            response.context["reporting_summary"]["overview_insights"][0]["title"],
+            "Top category: Groceries",
+        )
+        self.assertIn(" C ", response.context["reporting_summary"]["income_chart_path"])
+        self.assertIn(" C ", response.context["reporting_summary"]["expense_chart_path"])
+        self.assertContains(response, 'class="cashflow-svg"')
+        self.assertContains(response, 'stroke="#16834a"')
+        self.assertContains(response, 'stroke="#c6535a"')
+        self.assertNotContains(response, "cashflow-column")
+
+    def test_overview_refunds_reduce_category_spending(self):
+        account = Account.objects.create(
+            workspace=self.personal,
+            name="Checking",
+            account_type=Account.AccountType.BANK,
+            currency=self.personal.base_currency,
+        )
+        groceries = Category.objects.create(
+            workspace=self.personal,
+            name="Groceries",
+            kind=Category.Kind.EXPENSE,
+        )
+        refunds = Category.objects.create(
+            workspace=self.personal,
+            name="Refunds",
+            kind=Category.Kind.INCOME,
+        )
+        purchase = Transaction.objects.create(
+            account=account,
+            category=groceries,
+            kind=Transaction.Kind.EXPENSE,
+            amount="45.00",
+        )
+        Transaction.objects.create(
+            account=account,
+            category=refunds,
+            kind=Transaction.Kind.INCOME,
+            amount="15.00",
+            refund_of=purchase,
+        )
+
+        response = self.client.get("/overview/")
+
+        categories = response.context["reporting_summary"]["top_expense_categories"]
+        self.assertEqual(categories[0]["name"], "Groceries")
+        self.assertEqual(categories[0]["amount"], Decimal("30.00"))
+        self.assertEqual(categories[0]["percent"], Decimal("100.0"))
 
     def test_owner_can_update_workspace_reporting_currency(self):
         response = self.client.post(

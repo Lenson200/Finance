@@ -1,11 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Settings · PocketFinance{% endblock %}
+{% block title %}Settings · Knowcents{% endblock %}
 {% block page_heading %}Settings{% endblock %}
 {% block content %}
 <section class="page-intro"><div><h2>Workspace settings</h2><p class="muted">Choose the reporting currency and shared reporting timezone for {{ membership.workspace.name }}. Your local timezone is detected from your browser and used for dates and times in the interface.</p></div></section>
 <nav class="settings-tabs" aria-label="Settings sections">
+  <a class="settings-tab" href="{% url 'users:profile' %}">Profile</a>
   <a class="settings-tab active" href="{% url 'dashboard:settings' %}">Workspace</a>
   <a class="settings-tab" href="{% url 'dashboard:settings_accounts' %}">Account management</a>
+  <a class="settings-tab" href="{% url 'dashboard:settings_notifications' %}">Notifications</a>
+  <a class="settings-tab" href="{% url 'users:security_settings' %}">Security</a>
 </nav>
 <section class="panel entry-panel">
   <form method="post" class="form-stack">
@@ -14,6 +17,12 @@
     {% for field in settings_form %}
       <label for="{{ field.id_for_label }}">{{ field.label }}</label>
       {{ field }}
+      {% if field.name == "timezone" %}
+        <datalist id="workspace-timezone-options">
+          {% for timezone_name in timezone_options %}<option value="{{ timezone_name }}"></option>{% endfor %}
+        </datalist>
+        <span class="field-help">Start typing a timezone region or city, such as Asia/Qatar or Africa/Nairobi.</span>
+      {% endif %}
       {% if field.help_text %}<span class="field-help">{{ field.help_text }}</span>{% endif %}
       {{ field.errors }}
     {% endfor %}

@@ -289,3 +289,191 @@ Savings goals, expense intent and financial analytics
 - Validated goals, creator privacy, milestone messages, expense intent,
   idempotency conflicts, category filtering, refund chart dimensions, and CSV
   output with focused tests and the complete 77-test Django suite.
+
+Dashboard visual modernization
+
+- Updated the navy sidebar with consistent inline vector navigation icons,
+  clearer active states, a compact workspace switch control, and a tighter
+  profile section. Kept the app responsive and avoided external image or chart
+  dependencies.
+- Reworked Overview's available-balance card as a prominent navy feature card
+  and combined short- and long-term liabilities in a dedicated debt panel.
+  Preserved the selected date range, income and spending totals, quick actions,
+  transaction history link, and upcoming-payment planning area.
+- Replaced the three separate Overview bar panels with a responsive combined
+  cashflow chart comparing income, spending, and net cashflow over the selected
+  range. Added consistent plot heights, labels, tooltips, and a compact legend.
+- Added top-spending category progress bars and concise cashflow/category
+  insights. Category totals account for linked refunds and only positive net
+  categories are shown.
+- Refined recent-transaction rows, panel spacing, empty states, and mobile
+  layouts. Retained Home's Net worth, Income this month, and Expenses this month
+  cards, updated to match the shared visual style.
+- Verified overview balances, date-range chart rendering, navigation, Home
+  summary cards, and refund-adjusted category totals with focused Django tests.
+
+Chart and sidebar refinements
+
+- Reduced desktop sidebar navigation control height, icon scale, and spacing to
+  create a more compact menu; kept larger touch targets on mobile.
+- Replaced the grouped row/column cashflow bars with a responsive SVG line/area
+  graph for income versus spending, including smooth paths, gridline value
+  labels, selected-period labels, hover values, and a net-cashflow summary.
+- Scaled chart coordinates for the selected date range and included a zero
+  baseline when refunds make net expenses negative.
+
+Sidebar navigation style adjustment
+
+- Replaced the icon-card-style navigation with plain compact links using simple
+  glyphs, a subtle active-page indicator, and an accessible current-page state.
+  Preserved every existing destination and changed the shared-workspace action
+  to a lightweight link.
+
+Cashflow chart color correction
+
+- Made the SVG income series emerald and spending series soft red, with matching
+  point markers and subtle tinted area fills.
+- Bumped the Service Worker static-shell cache version so existing installs
+  replace stale cached stylesheets and display the updated chart colors.
+
+Timezone suggestions and Overview search
+
+- Added native timezone suggestions from the runtime's available IANA timezone
+  database to workspace settings. Users can type a region or city and choose
+  a suggestion; server-side `ZoneInfo` validation remains in place.
+- Added a search bar to Overview and a grouped search-results page. Search covers
+  accessible account names/types/currencies, transaction descriptions/types/
+  categories, workspace categories, the signed-in user's own goals, active
+  workspace name, and app pages.
+- Search results follow the active workspace and existing account access grants.
+  Private account names and goals belonging to other workspace members are not
+  included. The results link back to the corresponding account, history,
+  category, goal, settings, or app page.
+- Added regression coverage for timezone suggestions, finance-record matches,
+  and exclusion of unshared accounts.
+
+In-app notification centre
+
+- Added a standalone Django notifications app with models, admin, services,
+  rules, views, forms, templates, URLs, and static JavaScript.
+- Defined event types across the ten requested notification categories:
+  financial alerts, reminders, transactions, budgets, goals, insights,
+  workspace collaboration, recurring transactions, security, and system sync.
+- Implemented in-app notices for recorded income, expenses, and transfers;
+  goal progress milestones at 25%, 50%, 75%, and 100%; user-configured large
+  transaction alerts; and account-specific low-balance threshold crossings.
+- Added a notification bell and unread count, a centre with unread and category
+  filters, mark-read actions, and per-category notification preferences.
+- Financial alerts are scoped to explicit account grants, and account-linked
+  notices are filtered against the recipient's current account permissions.
+  Workspace membership by itself does not reveal every account notification.
+- Added personal threshold rules, duplicate prevention, and a helper for
+  publishing scheduled in-app notices when due. The helper is not connected to
+  a task scheduler yet.
+- External email, SMS, and push delivery; bill reminders; budget/insight events;
+  security events; and automatic offline-sync notifications remain future work.
+- Added focused coverage for notification permissions, preferences, thresholds,
+  goal milestones, unread/read actions, and scheduled publication.
+
+Settings integration
+
+- Added Notifications as a dedicated tab alongside Workspace and Account
+  management in the Settings section.
+- Notification category preferences remain personal and can be configured by
+  workspace members. They are not restricted to workspace owners.
+- Financial alert rules remain personal and only allow accounts visible through
+  the user's account grants. Workspace and account settings retain their existing
+  permission boundaries.
+- The standalone notification preferences page links back to both Settings and
+  the notification centre.
+
+Password recovery and account security
+
+- Added email-based password reset using Django's single-use reset tokens, with
+  a one-hour token lifetime and a generic response that does not confirm whether
+  an email address is registered. Password changes are also available while
+  signed in.
+- Added optional authenticator-app two-step verification with a scannable QR
+  code, manual setup key, replay-protected time-based codes, and ten single-use
+  recovery codes shown only at enrollment.
+- MFA challenges are rate limited to ten failed codes per account and client
+  address per 15-minute window. Client addresses are stored only as keyed hashes.
+- Users can trust a device for 30 days after a successful MFA check and view or
+  revoke trusted devices individually or all at once. Device tokens are stored
+  as hashes. There is currently no per-account device-count limit; this remains
+  a planned setting.
+- Added Security to Settings and account-security links in More. MFA is
+  per-user, optional until enabled, and applies to that user's sign-ins.
+- Bumped the Service Worker shell cache to v4 so installed clients receive the
+  updated security settings styles.
+- Development password-reset email uses Django's console backend. Production
+  deployments must configure `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_USER`,
+  `DJANGO_EMAIL_PASSWORD`, `DJANGO_DEFAULT_FROM_EMAIL`, and related SMTP
+  settings to deliver reset links.
+- Authenticator secrets are encrypted at rest. Configure and preserve
+  `DJANGO_MFA_ENCRYPTION_KEY` as a generated Fernet key for deployments; if
+  omitted, the encryption key is derived from `DJANGO_SECRET_KEY`, so rotating
+  that key without migrating encrypted secrets will prevent authenticator
+  verification.
+- Added coverage for password reset delivery and account-enumeration behavior,
+  MFA enrollment, successful and trusted-device sign-ins, recovery-code reuse,
+  replay rejection, and verification throttling.
+
+Profile and identity verification
+
+- Added a profile page linked from the account menu and More, with editable
+  first/last name and profile photo. Photos accept JPEG, PNG, or WebP up to 5 MB.
+- Added profile navigation for account settings, notification preferences,
+  financial preferences, security, verification status, and sign-out. Unbuilt
+  cards/payments, appearance/language, and legal pages are clearly marked
+  unavailable rather than shown as functioning settings.
+- Added profile image storage and the verification timestamp used to determine
+  identity status. Users cannot edit their verification status; staff must set
+  the verification timestamp after identity checks. Until then, the account
+  correctly shows "Not completed" and no verified badge.
+- Added a compact circular profile identity card at the top of the sidebar,
+  showing the signed-in user's photo, name, email, and account/verification
+  status. The green verified check appears only for the signed-in owner.
+- Profile photos are stored outside public media storage and delivered through
+  an authenticated endpoint scoped to the signed-in user, with private,
+  no-store caching and content-type protection. Other workspace members cannot
+  fetch another user's photo from this endpoint.
+- Profile editing uses a private-file widget that allows replacing or clearing
+  the current photo without generating or exposing a public file URL.
+- Email is displayed but not editable from Profile until an email-change
+  verification flow exists.
+- Updated the Service Worker shell cache to v6 to refresh profile styles.
+
+Goals layout fix
+
+- Fixed the Create a goal form collapsing into one long column (a shared
+  entry-panel rule overrode the goal form grid). It now uses a two-column layout
+  with aligned fields and a full-width name field and submit button.
+- Goal cards now share a consistent structure: every card has a status/message
+  line, and the savings update form is pinned to the bottom so progress bars and
+  details line up across a row.
+- Bumped the Service Worker shell cache to v7 so the new styles load.
+
+Knowcents rebrand
+
+- Renamed the product from PocketFinance to Knowcents across the UI, page titles,
+  auth screens, password-reset email, MFA issuer, PWA manifest, offline page,
+  report download file names (`knowcents-<report>-report.csv`), Service Worker
+  cache names/sync tag, and docs.
+- Tagline: LEARN • PLAN • GROW, shown under the wordmark in the sidebar and on
+  sign-in/registration screens.
+- Brand palette: Midnight Navy #061329 (sidebar, primary buttons, theme colour),
+  Electric Blue #087FEA, Turquoise #13D6C0 and White #FFFFFF. Selected states use
+  a blue-to-turquoise gradient; text-level teal accents use a slightly darker
+  turquoise (#0aa89a) so they stay readable on white. Income/expense/warning
+  colours are unchanged for meaning.
+- New K icon with growth bars and a circular swoosh (`static/icons/knowcents.svg`,
+  used for the app icon, manifest and wordmark); the supplied full logo is stored
+  at `static/img/knowcents-logo.png`.
+- Kept the IndexedDB database name `pocketfinance-offline` so transactions queued
+  offline before the rename are not lost; it is an internal identifier only.
+
+- Redrew the Knowcents SVG mark to follow the supplied logo: gradient K stem and
+  diagonal arm, curved loop containing three growth bars, lower leg, and the
+  circular swoosh. Bumped the Service Worker shell cache to v8 so the new icon
+  replaces the cached one.

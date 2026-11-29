@@ -1,9 +1,15 @@
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from django import forms
 from django.core.exceptions import ValidationError
 
 from apps.workspaces.models import Currency, Workspace
+
+TIMEZONE_OPTIONS = sorted(
+    zone
+    for zone in available_timezones()
+    if zone != "localtime" and not zone.startswith(("posix/", "right/"))
+)
 
 
 class WorkspaceSettingsForm(forms.ModelForm):
@@ -19,6 +25,17 @@ class WorkspaceSettingsForm(forms.ModelForm):
             (currency.code, f"{currency.code} — {currency.name}")
             for currency in Currency.objects.filter(is_active=True)
         ]
+        self.fields["timezone"].widget.attrs.update(
+            {
+                "list": "workspace-timezone-options",
+                "placeholder": "Search timezones, e.g. Africa/Nairobi",
+                "autocomplete": "off",
+            }
+        )
+
+    @staticmethod
+    def timezone_options():
+        return TIMEZONE_OPTIONS
 
     def clean_base_currency(self):
         currency = self.cleaned_data["base_currency"]
